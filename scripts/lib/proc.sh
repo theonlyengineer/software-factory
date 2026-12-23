@@ -61,7 +61,10 @@ lock_stale() {  # the owner is certainly gone, or the lock was created and never
 lock_reap() {  # remove a stale lock, one reaper at a time, re-checking inside
   local r="$1.reap"
   if ! mkdir "$r" 2>/dev/null; then _older_than_a_minute "$r" && rmdir "$r" 2>/dev/null; return 0; fi
-  lock_stale "$1" && rm -rf "$1"
+  # read the owner first and again last: the lock can change hands between the check and the removal (an owner that
+  # releases and exits looks dead, and by then the folder is the next owner's)
+  local o; o=$(lock_owner "$1")
+  lock_stale "$1" && [ "$(lock_owner "$1")" = "$o" ] && rm -rf "$1"
   rmdir "$r" 2>/dev/null
   return 0
 }

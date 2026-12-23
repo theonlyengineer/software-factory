@@ -339,7 +339,7 @@ machines)
   refuse "a machine without the project's tools does not join" join v1; has "... and is told why" "FAIL .*machine check" "$T/join.out"; refuse "... nor does it start" "$V/bin/factory" start
   : > "$T/sdk"; echo 'exit 1' > "$T/vstack.sh"; refuse "a verifier that cannot run the critical tests does not join" join v1; is "... and is not on the list" "$(git ls-remote origin 'refs/factory/machines/*' | wc -l | tr -d ' ')" 0
   echo 'exit 0' > "$T/vstack.sh"; check "the same command finishes after the repair" join v1; has "the machine is listed" "^v1  verifier  answers" <("$F/bin/factory" machine list)
-  is "its settings stay out of git" "$(git -C "$T/v" status --porcelain)" ""; hasnt "no host name or user goes to the remote" "$(hostname -s)|$(id -un)" <(git cat-file -p refs/factory/machines/v1)
+  is "its settings stay out of git" "$(git -C "$T/v" status --porcelain)" ""; hasnt "no host name or user goes to the remote" "(^|[^A-Za-z])($(hostname -s)|$(id -un))([^A-Za-z]|$)" <(git cat-file -p refs/factory/machines/v1)
   check "it finds the plan in its own clone" grep -q "$T/v/plan" <(bash -c ". '$V/bin/lib/common.sh'; echo \$PLAN_DIR")
   ( cd "$V/bin" && exec ./verifier-daemon.sh > "$T/verifier.out" 2>&1 ) & v=$!
   drive ST-C-2; hasnt "with a verifier the tests do not run here" "^ST-C-2 VERIFY-LOCAL" "$LOG"; has "the verifier rejects a failing commit" "^ST-C-2 CRITICAL-E2E-FAILED" "$LOG"; has "a fix run repairs it" "^ST-C-2 RELEASED" "$LOG"

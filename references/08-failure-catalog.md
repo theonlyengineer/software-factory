@@ -295,3 +295,8 @@ delivery, and health reports it -> `install-hooks.sh`, `hooks_restore`.
 - **Finding processes by name**: it matched the searching shell itself, and once a whole lane.
 - **A backlog that agents refill without a limit**: it grew several times faster than it shrank.
 - **Automatic load balancing between machines**: endless tuning. A cap and a verifier machine go further.
+
+### Two owners of one lock (Linux)
+- Symptom: `selftest.sh` fails "a stale lock: never two owners".
+- Cause: the reaper judged an owner dead that had just released and exited, then removed the next owner's lock.
+- Fix and guard: `lock_reap` removes only if the owner is unchanged after the check; the selftest check covers it.
