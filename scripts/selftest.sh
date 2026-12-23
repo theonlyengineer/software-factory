@@ -364,6 +364,8 @@ builders)
   echo ST-R-2 > "$F/queues/mine.txt"; git add -f .factory/bin .factory/prompts .factory/factory.conf .factory/queues; git commit -q -m factory; git push -q origin staging staging:main; FACTORY_ALLOW_PRODUCTION_UPDATE=1 git fetch -q . staging:main
   # a second builder, delivering at the same time as the first
   git clone -q "$T/origin.git" "$T/b" 2>/dev/null; B="$T/b/.factory"; check "a builder joins the same way" "$B/bin/factory" machine join --role builder --name b1
+  rm "$B/machine.conf"; "$F/bin/factory" machine remove b1 >/dev/null 2>&1; printf '# Your own lines for this machine go below\nMAX_AGENT_RUNS=7\n' > "$B/machine.conf"; "$B/bin/factory" machine join --role builder --name b1 >/dev/null 2>&1
+  has "settings written before the first join are kept" "^MAX_AGENT_RUNS=7$" "$B/machine.conf"
   bash "$B/bin/supervisor.sh" --once; refuse "it does not start the lanes of the other machine" grep -q LANE-START "$B/state/progress.log"
   refuse "a name that is in use is refused" sh -c "rm '$B/machine.conf'; '$B/bin/factory' machine join --role builder --name b1"; check "... a repeated join needs its own name back" sh -c "'$F/bin/factory' machine remove b1 && '$B/bin/factory' machine join --role builder --name b1"
   ( cd "$B/bin" && ./drive.sh ST-R-1 > "$T/b.out" 2>&1 ) & w=$!; drive ST-R-2; wait $w

@@ -310,3 +310,8 @@ delivery, and health reports it -> `install-hooks.sh`, `hooks_restore`.
 - Symptom: after a crash or a closed terminal the timer runs `health --fix`, which reports a start, yet nothing is running.
 - Cause: systemd ends every process a oneshot service left behind (`KillMode=control-group`).
 - Fix and guard: the unit sets `KillMode=process` and the installer's `PATH`; a selftest check reads the printed unit.
+
+### A new machine runs with the shared settings instead of its own
+- Symptom: lines written into `machine.conf` before the first `machine join` are gone; agents use the shared permission file.
+- Cause: the join kept the own lines with `sed '1,/marker/d'`, which drops everything when the marker is line 1.
+- Fix and guard: the lines after the marker are taken with `awk`; a selftest check writes the file first and then joins.

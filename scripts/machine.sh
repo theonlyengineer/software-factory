@@ -42,7 +42,8 @@ case "$sub" in
       echo 'QUEUES=$FACTORY_DIR/state/queues      # this machine has its own lanes, it does not start those of another one'
       [ "$role" = verifier ] && echo 'VERIFY_MODE=local                     # it runs the tests itself, whatever the builders do'
       echo '# Your own lines for this machine go below (HEAVY_LOCK, DISK_PATH, STACK_MEM_GB, AGENT_ADAPTER ...); a repeated join keeps them.'
-      [ -f "$mc" ] && sed '1,/^# Your own lines/d' "$mc" | grep -v '^MACHINE_READY='
+      # everything after the marker line, also when somebody wrote the file by hand and the marker is its first line
+      [ -f "$mc" ] && awk 'own; /^# Your own lines/ { own = 1 }' "$mc" | grep -v '^MACHINE_READY='
     } > "$mc.new"; mv "$mc.new" "$mc"
     unset FACTORY_COMMON_LOADED; . "$FACTORY_BIN/lib/common.sh"
     # everything below must act on THIS clone, never on the checkout that the shared configuration names
