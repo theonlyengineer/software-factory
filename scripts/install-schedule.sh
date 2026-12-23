@@ -32,6 +32,10 @@ case "$kind" in
 Description=software factory health ($PROJECT_NAME)
 [Service]
 Type=oneshot
+# the check starts daemons that must outlive it: by default systemd kills everything a finished oneshot left running
+KillMode=process
+# and they need the same PATH as the shell that installed this, or the agent command is not found
+Environment=\"PATH=$PATH\"
 ExecStart=/bin/bash -c '$health'"
     tmr="[Unit]
 Description=software factory health every 30 minutes ($PROJECT_NAME)

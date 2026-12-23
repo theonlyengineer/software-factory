@@ -416,6 +416,8 @@ EOS
   fi
   project ST-T-1; echo 'agent_command() { :; }' > "$F/bin/adapters/own.sh"; echo mine > "$F/prompts/build-story.md"; echo "AGENT_MODEL=kept" >> "$F/factory.conf"; sed -i.bak '/^DAILY_RUN_CAP=/d' "$F/factory.conf"
   bash "$SRC/factory" init "$P" --update > "$T/up"
+  "$F/bin/factory" schedule --print systemd > "$T/units"
+  has "the scheduled health check leaves the daemons it starts running" "^KillMode=process$" "$T/units"; has "... and gives them the installer's PATH" '^Environment="PATH=/' "$T/units"
   check "an update keeps the project's own adapter" test -f "$F/adapters/own.sh"; has "... names changed prompts" "prompts/build-story.md" "$T/up"; is "... leaves them alone" "$(cat "$F/prompts/build-story.md")" mine
   has "... names new settings" "DAILY_RUN_CAP" "$T/up"; has "... keeps the configuration" "AGENT_MODEL=kept" "$F/factory.conf"; check "... leaves no half copy" sh -c "[ ! -e '$F/bin.new' ] && [ ! -e '$F/bin.old' ] && [ -x '$F/bin/factory' ]"
   mkdir "$T/r2"; git -C "$T/r2" init -q; PATH=/usr/bin:/bin bash "$SRC/factory" init "$T/r2" > "$T/i2"; has "no agent is guessed" "set AGENT_ADAPTER" "$T/i2"

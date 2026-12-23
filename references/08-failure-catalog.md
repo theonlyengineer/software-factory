@@ -305,3 +305,8 @@ delivery, and health reports it -> `install-hooks.sh`, `hooks_restore`.
 - Symptom: `factory queue` on a busy lane; the lane ends `QUEUE-EMPTY` and the new stories are not started.
 - Cause: the driver marked the queue file as it was at exit as finished, though it had read it at start.
 - Fix and guard: the finished marker records the queue as read at start, so the supervisor starts the lane again.
+
+### Daemons restarted by the scheduled health check vanish (systemd)
+- Symptom: after a crash or a closed terminal the timer runs `health --fix`, which reports a start, yet nothing is running.
+- Cause: systemd ends every process a oneshot service left behind (`KillMode=control-group`).
+- Fix and guard: the unit sets `KillMode=process` and the installer's `PATH`; a selftest check reads the printed unit.
