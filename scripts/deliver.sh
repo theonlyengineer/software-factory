@@ -34,6 +34,7 @@ export FACTORY_DELIVER_LOCK_HELD=1
 problem() { echo "deliver: $*" >> "$out"; echo "deliver: $*" >&2; exit 4; }
 
 cd "$REPO" || exit 4
+hooks_restore
 [ "$(git branch --show-current)" = "$INTEGRATION_BRANCH" ] || git switch -q "$INTEGRATION_BRANCH" 2>> "$out" || problem "the main checkout cannot switch to $INTEGRATION_BRANCH"
 [ "$(git -C "$wt" branch --show-current)" = "$br" ] || [ -d "$(git -C "$wt" rev-parse --path-format=absolute --git-dir)/rebase-merge" ] || problem "$wt is not on $br"
 git fetch -q "$REMOTE" 2>/dev/null || true

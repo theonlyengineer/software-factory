@@ -51,6 +51,8 @@ Work through them in order; each ends with a gate you must pass before the next.
 ## Phase 0: orient (5 minutes)
 - `ls` the project: a `.factory/` directory means the factory is installed (run `.factory/bin/factory health`). A `plan/` or
   similar means a plan exists: run `plan-check.py` on it before trusting it. A `factory-brief.md` means discovery was done.
+- **The repository already holds a product, and there is no reviewed plan?** Follow `references/15-existing-projects.md` instead of phases 1 to 4: protect,
+  survey, baseline, propose a backlog. Queue nothing until the owner has approved that backlog line by line.
 - If installing: `scripts/factory init <repo>` copies the scripts into `<repo>/.factory/bin` (the project carries the exact
   version it runs) and writes `factory.conf` and the prompt templates. Name the agent that will do the headless runs
   (`AGENT_ADAPTER`; `references/14-agent-compatibility.md`). Then `.factory/bin/factory doctor`.
@@ -101,5 +103,6 @@ If it is new: fix the cause, add a guard (script, check or prompt line), add a c
 - `scripts/` orchestration and tools (portable bash 3.2+/python3 stdlib; macOS and Linux). `scripts/factory help`.
 - `templates/` factory.conf, prompts, document templates, CI workflow and deploy guard, agent permission settings, brief.
 - `references/10-multi-machine.md` OPTIONAL: when a further machine pays off, and the one standard way to add it.
+- `references/15-existing-projects.md` a project that already has code, users and no list of stories.
 - `references/14-agent-compatibility.md` installing the skill and running headless with each coding agent.
 - `references/` the knowledge. `examples/` a worked walkthrough.

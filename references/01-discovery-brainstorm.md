@@ -6,6 +6,8 @@ while a MANDATORY item is empty without an explicit waiver. The reason is cost: 
 stalled a factory for hours or days when it surfaced late (no deploy target, no credentials, no alert channel, a machine too
 small, an agent limit hit mid-night).
 
+For a project that already has code, run the survey of `15-existing-projects.md` first and ask only what the code cannot tell.
+
 ## How to run the session
 1. Start with the vision in the human's words; do not lead with the checklist. Ask for examples, screenshots, links to the
    software they admire or must match.

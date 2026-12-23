@@ -5,6 +5,7 @@ contract; later phases only add change requests to it. Do not start building fro
 story is a lane of agent runs that build, test and release the wrong thing.
 
 If a reviewed plan already exists, run `scripts/plan-check.py` on it and skip to phase 3.
+If the product already exists and there is no plan, begin with `15-existing-projects.md`.
 
 ## 2.1 Layout (target project)
 ```

@@ -26,6 +26,7 @@ fi
 if [ -n "$AGENT_EXTRA_FLAGS" ]; then eval "extra=($AGENT_EXTRA_FLAGS)"; AGENT_ARGV+=("${extra[@]}"); fi   # quoting in factory.conf is honoured
 [ -n "$AGENT_STDIN_ARG" ] && AGENT_ARGV+=("$AGENT_STDIN_ARG")
 # FACTORY_AGENT_RUN marks everything the agent starts: the git hooks refuse to move or push a protected branch when it is set.
+hooks_restore
 export FACTORY_AGENT_RUN=1 FACTORY_REPO="$REPO" FACTORY_INTEGRATION_BRANCH="$INTEGRATION_BRANCH" HEAVY_LOCK
 export_stack_env "$story" "$cwd"
 limit=$AGENT_RUN_LIMIT_MIN; [ "$kind" = probe ] && limit=5

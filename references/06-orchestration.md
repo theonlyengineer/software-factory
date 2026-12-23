@@ -5,7 +5,7 @@ All scripts live in `scripts/` (copied to `<project>/.factory/bin` by `factory i
 `state/progress.log`.
 
 ## Commands (`factory help`)
-`init [--update]`, `doctor`, `agent-smoke`, `start`, `restart`, `stop [--all]`, `status`, `health [--fix]`, `queue <lane> <ids>`, `park|unpark|retry <story>`,
+`init [--existing] [--update]`, `baseline`, `doctor`, `agent-smoke`, `start`, `restart`, `stop [--all]`, `status`, `health [--fix]`, `queue <lane> <ids>`, `park|unpark|retry <story>`,
 `allow <story>`, `machine <join|list|leave|remove>`, `hold|unhold <starts|deliveries|releases>`, `logs`, `usage`, `deliver <story>`, `release [--check-only]`.
 
 ## Script map

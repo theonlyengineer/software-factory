@@ -9,11 +9,12 @@
 #   supervise  parking, pausing, dead lanes, watchdogs, daemons
 #   machines   optional extra machines: one is enough, joining, a verifier, a verifier that disappears
 #   builders   two machines that both build and deliver, and the races between them
+#   existing   a repository with a history: its own hooks, a careful init, the baseline, features that are already built
 #   package    the skill's own files: init, update, front matter, syntax, nothing machine-specific
 # `keep` leaves the temporary folders in place. Runs on macOS and Linux with git, bash 3.2+ and python3.
 set -u
 SRC=$(cd "$(dirname "$0")" && pwd); ME="$SRC/$(basename "$0")"; SKILL=$(cd "$SRC/.." && pwd)
-ALL="unit adapters line faults outage supervise machines builders package"
+ALL="unit adapters line faults outage supervise machines builders existing package"
 unset FACTORY_AGENT_RUN FACTORY_DIR FACTORY_BIN FACTORY_CONF FACTORY_HEAVY_HELD HEAVY_LOCK STATE_DIR 2>/dev/null
 
 if [ "${1:-}" != --part ]; then
@@ -366,6 +367,30 @@ builders)
   printf '#!/bin/sh\n[ "$1" = refs/heads/staging ] && [ ! -e "%s/raced" ] || exit 0\n: > "%s/raced"; unset GIT_QUARANTINE_PATH; git update-ref refs/heads/staging %s; exit 1\n' "$T" "$T" "$c" > "$T/origin.git/hooks/update"; chmod +x "$T/origin.git/hooks/update"
   drive ST-R-3; rm "$T/origin.git/hooks/update"; check "the race happened" test -e "$T/raced"; has "a delivery that loses the race is delivered on top of the winner" "^ST-R-3 RELEASED" "$LOG"; hasnt "... and the lost race is not counted as a failed verification" "^ST-R-3 UNVERIFIED" "$LOG"; check "... which is still there" git merge-base --is-ancestor "$c" origin/staging
   check "a machine leaves" "$B/bin/factory" machine leave; has "... and the factory is on one machine again" "runs on one machine" <("$F/bin/factory" machine list)
+  ;;
+
+existing)
+  project ST-E-1; conf "GATE_LOG=$T/gates; export GATE_LOG"
+  # the project comes with a hook manager (its own hooks folder, relative) and with a hook in .git/hooks
+  git config --unset core.hooksPath; rm -f .git/hooks/pre-push .git/hooks/reference-transaction; for k in hooksPath projectHooks; do git config --unset factory.$k; done
+  mkdir -p .hooks; printf '#!/bin/sh\necho commit >> "%s/own"\n' "$T" > .hooks/pre-commit; printf '#!/bin/sh\ncat >> "%s/own-push"; echo "$1" >> "%s/own-remote"; [ ! -e "%s/no-push" ]\n' "$T" "$T" "$T" > .hooks/pre-push; chmod +x .hooks/*
+  git add -A; git commit -q -m hooks; git config core.hooksPath .hooks
+  has "installing names the project's hooks" "own hooks go on working:.*pre-commit.*pre-push" <(bash "$F/bin/install-hooks.sh" "$P"); bash "$F/bin/install-hooks.sh" "$P" >/dev/null   # twice: must not lose them
+  echo x > x.txt; git add x.txt; git commit -q -m x; check "the project's commit hook still runs" test -s "$T/own"
+  git push -q origin staging 2>/dev/null; has "its push hook still runs, with the refs" "refs/heads/staging" "$T/own-push"; has "... and the remote's name" "^origin$" "$T/own-remote"
+  : > "$T/no-push"; refuse "... and can still refuse a push" git push -q origin HEAD:refs/heads/other; rm "$T/no-push"
+  c=$(git commit-tree -m stray 'staging^{tree}' -p main); refuse "the factory's guard holds beside them" git update-ref refs/heads/main "$c"
+  git config core.hooksPath .hooks; has "health sees the guards switched off" "FAIL the factory's git hooks are switched off" <("$F/bin/health.sh")
+  drive ST-E-1; has "a run switches them on again" "HOOKS-RESTORED" "$LOG"; has "... and the story is delivered" "^ST-E-1 RELEASED" "$LOG"
+  mkdir "$T/r2"; git -C "$T/r2" init -q; printf '#!/bin/sh\n# git lfs pre-push\necho "$1" >> "%s/lfs"\n' "$T" > "$T/r2/.git/hooks/pre-push"; chmod +x "$T/r2/.git/hooks/pre-push"
+  bash "$SRC/factory" init "$T/r2" --agent generic --existing > "$T/i2"; has "a live product: no automatic release" "^AUTO_RELEASE=0" "$T/r2/.factory/factory.conf"
+  bash "$T/r2/.factory/bin/install-hooks.sh" "$T/r2" >/dev/null; (cd "$T/r2" && git commit -q --allow-empty -m a && git push -q "$T/origin.git" "HEAD:refs/factory/probe/x") 2>/dev/null; check "large-file upload also runs for factory refs" test -s "$T/lfs"
+  check "baseline: green code" "$F/bin/factory" baseline; has "... is reported" "^GREEN  critical tests: 2 passed" "$F/state/baseline.txt"; is "... without leaving a checkout behind" "$(ls "$T/proj-wt" | grep -c baseline)" 0
+  conf "CMD_GATE_FULL='echo x >> $T/fl; [ \$((\$(wc -l < $T/fl) % 2)) = 0 ]'" CMD_STACK_RESET=false; refuse "baseline: unreliable code" "$F/bin/factory" baseline
+  has "... a flaky gate is called flaky" "^FLAKY  full gate" "$F/state/baseline.txt"; has "... a missing stack is not called a failing test" "^COULD-NOT-RUN  critical" "$F/state/baseline.txt"
+  conf CMD_GATE_FULL=false CMD_E2E_CRITICAL=; "$F/bin/factory" baseline >/dev/null; has "... a failing gate is red" "^RED  full gate" "$F/state/baseline.txt"; has "... missing tests are named" "^MISSING  critical" "$F/state/baseline.txt"
+  printf -- '- FT-ONE · login · already-built: src/login\n' > "$T/inv.md"; check "plan-check: a feature that exists needs no story" python3 -I "$F/bin/plan-check.py" --plan "$P/plan" --inventory "$T/inv.md"
+  echo '- FT-TWO · export' >> "$T/inv.md"; refuse "... an unfinished one does" python3 -I "$F/bin/plan-check.py" --plan "$P/plan" --inventory "$T/inv.md"
   ;;
 
 package)

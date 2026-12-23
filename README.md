@@ -34,6 +34,10 @@ Then start a fresh session and say what you want, for example:
 
 > Use the software-factory skill. I want to build <product>. Start with the discovery session.
 
+For a project that already has code:
+
+> Use the software-factory skill on this existing project. Survey it, check its tests, and propose a backlog for my approval.
+
 ## Prove it works on a machine (about 1 minute)
 `scripts/selftest.sh` builds toy projects with stub agents, in independent parts that run side by side: two lanes with a rebase conflict,
 failing tests repaired by fix runs, the guards of the production branch, outages and usage limits, every agent adapter against a fake CLI,
@@ -67,5 +71,5 @@ contracts, legal text, devices and acceptance.
   are tested, against fake CLIs. Run `factory agent-smoke` before you rely on any of them.
 - **A real project** (a website rebuild, 13 stories, Claude Code) ran from discovery to release with an earlier version of this skill; what
   it found is in `references/08-failure-catalog.md`, section G. Section H comes from factories that ran for months.
-- **Not tested for real**: extra machines on separate hardware (the self-test uses separate clones on one machine), a hosted deploy workflow,
+- **Not tested for real**: the path for existing projects as a whole (its scripts are in the self-test), extra machines on separate hardware (the self-test uses separate clones on one machine), a hosted deploy workflow,
   and mobile or desktop products (guidance and an example configuration, no real project yet).

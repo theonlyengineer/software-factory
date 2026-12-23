@@ -7,6 +7,8 @@
 - Alternate paths: <edit, cancel, bulk, import ... one line each>
 - Error paths: <validation, permission denied, conflict, offline ... one line each>
 - Permissions: <role -> can/cannot>
+- Source: <ticket or finding this comes from; existing projects>
+- Must not change: <behaviour nearby that others rely on; existing projects>
 - Languages/layout notes: <anything locale-specific: formats, RTL, copy>
 - Acceptance:
   - AC1 <observable result that a test can assert; give concrete numbers where money/dates are involved>

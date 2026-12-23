@@ -285,6 +285,10 @@ Found by the real `agent-smoke`, not by a stub -> refused by the adapter and `fa
 verifier that shared the configuration waited for itself; two builders that pushed in the same second left one checkout diverged for
 good -> fall back to local tests, `machine.conf`, take the merge back -> `deliver.sh`, `machine.sh`.
 
+**H23. Setting up in an existing repository switched its own git hooks off** (hook manager, large-file upload), and the next install of
+dependencies switched the factory's off in turn -> the project's hooks are called by the factory's; the setting is restored before each run and
+delivery, and health reports it -> `install-hooks.sh`, `hooks_restore`.
+
 ### Considered and left out, with the reason
 - **Passing a test when it passes on a rerun**, and **merging after a type check when the branch has moved**: both let unproven commits in.
 - **Testing several stories as one batch**: it needs roll-back logic, and most batches failed as a whole.

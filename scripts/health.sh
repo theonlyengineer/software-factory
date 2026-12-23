@@ -33,6 +33,8 @@ if [ "$VERIFY_MODE" = remote ]; then
   elif [ "$VERIFY_FALLBACK" = 1 ]; then out WARN "no verifier answers: the critical tests run on this machine, slower but nothing stops (factory machine list)"
   else out FAIL "no verifier answers and VERIFY_FALLBACK=0: nothing can be delivered (factory machine list)"; fi
 fi
+hw=$(git -C "$REPO" config --get factory.hooksPath 2>/dev/null)
+[ -z "$hw" ] || [ "$(git -C "$REPO" config --get core.hooksPath 2>/dev/null)" = "$hw" ] || { out FAIL "the factory's git hooks are switched off (a hook manager set core.hooksPath)"; [ $FIX = 1 ] && hooks_restore && out INFO "git hooks restored"; }
 # lanes and runs
 nb=$(list_runs build | wc -l | tr -d ' '); nf=$(list_runs fix | wc -l | tr -d ' ')
 paused=0; for k in build fix; do for p in $(list_runs $k | awk '{print $2}'); do [ "$(proc_state "$p")" = T ] && paused=$((paused + 1)); done; done

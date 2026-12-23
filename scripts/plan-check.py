@@ -10,10 +10,11 @@ with field lines:
     - Depends on: ID, ID          (stories that must be built first)
     - Covers: FEATURE-ID, ...     (entries of the feature inventory it implements)
     - Acceptance:                 (followed by a list; each item starts with ACn)
-The feature inventory (research/inventory.md) lists one feature per line:   - <FEATURE-ID> · <name> [· out-of-scope: <why>]
+The feature inventory (research/inventory.md) lists one feature per line:
+    - <FEATURE-ID> · <name> [· out-of-scope: <why>] [· already-built: <where>]
 
 Checks: unique ids; every dependency exists; no dependency cycle; every story has acceptance criteria; every in-scope
-inventory feature is covered by at least one story; every Covers id exists in the inventory. Exit 1 on any problem.
+inventory feature that is not already built is covered by at least one story; every Covers id exists in the inventory. Exit 1 on any problem.
 """
 import argparse
 import glob
@@ -90,7 +91,7 @@ if os.path.isfile(args.inventory):
     for line in open(args.inventory, encoding="utf-8"):
         m = re.match(r"^\s*[-*|]\s*`?([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)`?\s*[·|\-:–]\s*(.*)$", line)
         if m:
-            inv[m.group(1)] = "out-of-scope" in line.lower()
+            inv[m.group(1)] = "out-of-scope" in line.lower() or "already-built" in line.lower()
     covered = set(f for s in stories.values() for f in s["covers"])
     for f, out in inv.items():
         if not out and f not in covered:

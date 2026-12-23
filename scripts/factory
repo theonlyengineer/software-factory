@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # factory: the one command an operator (or the coordinating agent) uses.
-#   factory init <repo> [--name N] [--agent A] [--update]   scaffold <repo>/.factory; --update refreshes the scripts only
+#   factory init <repo> [--name N] [--agent A] [--existing] [--update]   scaffold <repo>/.factory; --existing: a product that is live
+#                                               (no automatic releases); --update refreshes the scripts only
+#   factory baseline [--runs N]                 is today's code fit to deliver on? gate + critical tests, no agent (existing projects)
 #   factory doctor                              check the machine and configuration, size the parallelism
 #   factory start [--no-keepawake]              start supervisor + janitor (+ lanes from queues/*.txt via the supervisor)
 #   factory restart                             restart the daemons (after an update; runs and lanes go on)
@@ -28,9 +30,9 @@ cmd=${1:-help}; [ $# -gt 0 ] && shift
 
 case "$cmd" in
   init)
-    repo=${1:?usage: factory init <repo> [--name N] [--update]}; shift
-    name=""; update=0; agent=""
-    while [ $# -gt 0 ]; do case "$1" in --name) name=$2; shift ;; --agent) agent=$2; shift ;; --update) update=1 ;; *) echo "factory init: unknown argument $1" >&2; exit 2 ;; esac; shift; done
+    repo=${1:?usage: factory init <repo> [--name N] [--agent A] [--existing] [--update]}; shift
+    name=""; update=0; agent=""; existing=0
+    while [ $# -gt 0 ]; do case "$1" in --name) name=$2; shift ;; --agent) agent=$2; shift ;; --update) update=1 ;; --existing) existing=1 ;; *) echo "factory init: unknown argument $1" >&2; exit 2 ;; esac; shift; done
     repo=$(cd "$repo" && pwd) || exit 2
     [ -d "$repo/.git" ] || [ -f "$repo/.git" ] || { echo "factory init: $repo is not a git repository" >&2; exit 2; }
     [ -n "$name" ] || name=$(basename "$repo" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')
@@ -57,12 +59,15 @@ case "$cmd" in
         [ -n "$agent" ] || echo "factory: set AGENT_ADAPTER in factory.conf (installed here:${found:- none known})"
       fi
       [ -f "$f/factory.conf" ] || sed -e "s#^REPO=.*#REPO=$repo#" -e "s#^PROJECT_NAME=.*#PROJECT_NAME=$name#" -e "s#^AGENT_ADAPTER=[a-z]*#AGENT_ADAPTER=$agent#" "$SKILL_ROOT/templates/factory.conf.example" > "$f/factory.conf"
+      if [ $existing = 1 ]; then sed "s/^AUTO_RELEASE=1/AUTO_RELEASE=0/" "$f/factory.conf" > "$f/factory.conf.new" && mv "$f/factory.conf.new" "$f/factory.conf"; echo "factory: existing project: AUTO_RELEASE=0. Follow references/15-existing-projects.md"
+      elif [ "$(git -C "$repo" rev-list --count --max-count=30 HEAD 2>/dev/null || echo 0)" -ge 30 ]; then echo "factory: this repository has a history. If the product is live, set AUTO_RELEASE=0 and follow references/15-existing-projects.md"; fi
       for p in "$SKILL_ROOT"/templates/prompts/*.md; do [ -f "$f/prompts/$(basename "$p")" ] || cp "$p" "$f/prompts/"; done
       exclude="$repo/.git/info/exclude"; [ -f "$repo/.git" ] || { mkdir -p "$(dirname "$exclude")"; for l in .factory/state/ .factory/machine.conf; do grep -qxF "$l" "$exclude" 2>/dev/null || echo "$l" >> "$exclude"; done; }
     fi
     echo "factory: $f ready. Next: edit $f/factory.conf (see references/11-adapting-to-stack.md), then: $f/bin/factory doctor"
     ;;
   doctor)   exec "$HERE/preflight.sh" "$@" ;;
+  baseline) exec "$HERE/baseline.sh" "$@" ;;
   health)   exec "$HERE/health.sh" "$@" ;;
   status)   exec "$HERE/health.sh" --short "$@" ;;
   usage)    exec "$HERE/usage.sh" "$@" ;;

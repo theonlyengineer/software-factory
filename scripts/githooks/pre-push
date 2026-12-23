@@ -4,12 +4,18 @@
 # merge, from a checkout that may still be at the previous commit. The gate command is factory.gateFast in git config (set from
 # CMD_GATE_FAST by install-hooks.sh); it goes through the heavy lock. Bypassing it (--no-verify) is denied to agents.
 # An agent run (FACTORY_AGENT_RUN is set by run-agent.sh) never pushes a protected branch, whichever agent CLI it is.
+refs=$(cat)
 code=0
 int=$(git config --get factory.integrationBranch 2>/dev/null); prod=$(git config --get factory.productionBranch 2>/dev/null || echo main)
 while read -r _local_ref _local_sha remote_ref _remote_sha; do
   if [ -n "${FACTORY_AGENT_RUN:-}" ]; then case "$remote_ref" in "refs/heads/$int"|"refs/heads/$prod"|refs/tags/e2e-critical/*|refs/factory/*) echo "refused: an agent run does not push $remote_ref; the delivery does" >&2; exit 1 ;; esac; fi
-  case "$remote_ref" in refs/tags/*|refs/factory/*) ;; *) code=1 ;; esac
-done
+  case "$remote_ref" in ''|refs/tags/*|refs/factory/*) ;; *) code=1 ;; esac
+done <<EOR
+$refs
+EOR
+# the project's own hook comes first. For tags and factory refs only when it uploads large files, which the other side needs
+own="$(dirname "$0")/pre-push.project"; [ -x "$own" ] || own="$(git config --get factory.projectHooks 2>/dev/null)/pre-push"
+if [ -x "$own" ] && { [ "$code" = 1 ] || grep -q 'git[ -]lfs' "$own"; }; then printf '%s\n' "$refs" | "$own" "$@" || exit $?; fi
 [ "$code" = 1 ] || exit 0
 cmd=$(git config --get factory.gateFast 2>/dev/null)
 [ -n "$cmd" ] || exit 0

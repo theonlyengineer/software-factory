@@ -356,3 +356,8 @@ verifier_answers() {  # is there a verifier that spoke recently?
   for m in $(machine_names); do [ "$(machine_field "$m" role)" = verifier ] && [ "$(machine_age_min "$m")" -lt "$MACHINE_STALE_MIN" ] && return 0; done
   return 1
 }
+hooks_restore() {  # hook managers set core.hooksPath again on every install of dependencies, which would switch the factory's guards off
+  local want; want=$(git -C "$REPO" config --get factory.hooksPath 2>/dev/null); [ -n "$want" ] || return 0
+  [ "$(git -C "$REPO" config --get core.hooksPath 2>/dev/null)" = "$want" ] && return 0
+  git -C "$REPO" config core.hooksPath "$want" && log_event lane HOOKS-RESTORED "something had switched the factory's git hooks off (a hook manager?)"
+}
