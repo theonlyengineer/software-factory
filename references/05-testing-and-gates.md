@@ -18,16 +18,21 @@
 ## 5.2 Layers
 Domain/unit + property tests; database (fresh DB per test, migrations, isolation per tenant, concurrency); API (permission
 matrix, validation, idempotency, conflicts, pagination, error codes, schema diff); jobs/events (controllable clock);
-documents (golden files); integrations (recorded contracts / mocks); frontend components (every state: default, disabled with
+documents and files the product writes (golden files); integrations (recorded contracts / mocks); frontend components (every state: default, disabled with
 reason, loading, error, empty); end-to-end (the whole flow through the real UI against the real backend); accessibility
 (automated checks + keyboard-only run); visual (baselines per screen/language/theme); performance budgets on heavy paths;
 security (dependency audit, secret scan, dynamic scan baseline, permission fuzzing).
+
+"End-to-end" means the product as its user gets it: pages in a browser, an installed app on a simulator or emulator, a packaged
+desktop app, a built binary, a published package in a consumer project. What to drive for each kind of product, and how to give
+each run its own device or profile, is in `11-adapting-to-stack.md`. Mobile and desktop flows add what a browser does not have:
+first launch, permission dialogs refused, going to the background and back, no network, upgrade over the previous version.
 
 ## 5.3 The gates
 | Gate | When | Contains | Never contains |
 |---|---|---|---|
 | **fast** | pre-push hook | format, lint, unit tests of what changed, migration rules, plan/trace checks, fast typecheck | the end-to-end suite |
-| **full** | builder before finishing; delivery's push gate | everything except end-to-end: all unit/db/api/component tests, generated-file checks, build, security scans, coverage ratchet | - |
+| **full** | builder before finishing; **the delivery itself**, on the rebased commit | everything except end-to-end: all unit/db/api/component tests, generated-file checks, build, security scans, coverage ratchet | - |
 | **critical** | delivery, on the rebased exact commit | the **critical set** in every promised language, fresh stack, **zero retries** | retries, skips |
 | **matrix** | scheduled | every browser/device project, visual, performance, dynamic security | blocking each release |
 
@@ -45,14 +50,18 @@ one pass (zero selected is a failure), zero failed, zero skipped, zero flaky, ze
 ## 5.5 Test environment hygiene (each item cost hours once)
 - **Isolation**: every stack has a unique name and port block (`FACTORY_STACK_NAME`, `FACTORY_PORT_BASE`), its own database,
   its own volumes; nothing shared except read-only caches.
-- **Fresh data for the critical run** (`CMD_STACK_RESET`): leftover rows from earlier runs corrupt counts ("242 customers vs
-  200 expected"). A wipe command must really wipe: test that the flag is honoured by the wrapper.
+- **Fresh data for the critical run** (`CMD_STACK_RESET`): leftover rows from earlier runs corrupt counts (more records than
+  the test created). A wipe command must really wipe: test that the flag is honoured by the wrapper.
 - **Shared resources need unique ids**: anything allocated by number (calendar days, ports, accounts, fixture ids) is checked
   for duplicates by a unit test that scans the suite, because two tests on one slot silently corrupt each other under parallelism.
 - **Teardown always**: stop and wipe the stack when the run ends; leftover verification stacks exhaust memory and browsers then
   crash ("Target crashed"). Docker may leave an undeletable network behind; use a new stack name each run and skip stuck names.
 - **Readiness waits sized for a loaded machine**: wait on events/conditions with generous ceilings (the default date appearing
   in a form took 5+ seconds under load); never fix a timing flake by deleting the assertion.
+- **Three answers, not two**: passed, failed, could not run. A stack or device that did not start says nothing about the code. It is
+  tried again on the same commit and never reported as a failing test.
+- **Tests do not depend on today**: pin the clock; a test that uses the current date fails on some day of the year.
+- **Evidence stays out of git**: committed screenshots and recordings are copied into every worktree and fill the disk.
 - **Test clock**: a controllable clock only in non-production environments, guarded so it cannot be enabled in production.
 - **Mass failures mean the environment first**: when dozens of unrelated tests fail with crashes/timeouts/connection errors,
   suspect memory, disk, network or a leftover stack before the code (see failure catalog).

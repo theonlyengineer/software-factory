@@ -38,12 +38,12 @@ Legend: **M** mandatory (blocks the factory), **R** recommended (a waiver is rec
 ### B. Domain, compliance and risk
 | Item | Why | |
 |---|---|---|
-| Regulated domain? (tax, finance, health, payments, children's data) and the authority/regulation names | the research must cite primary sources; legal text is owner-only | M |
+| Regulated domain? (finance, health, payments, children's data) and the authority/regulation names | the research must cite primary sources; legal text is owner-only | M |
 | Data residency, retention, privacy regime (e.g. GDPR-like), audit-log requirements | architecture and tests | M |
 | Security posture: auth method, roles/permissions model, tenant isolation, encryption, pen-test needs | prevents unsafe defaults | M |
 | Money handling rules (rounding, currencies, tax inclusive/exclusive) if any money moves | hand-computed test values need the rules | M if money |
 | Accessibility target (e.g. WCAG 2.2 AA) | a gate, not an afterthought | R |
-| Third-party integrations (payments, e-invoicing, bank feeds, SMS, email, maps) and whether sandbox accounts exist | mocked locally, sandboxed on staging; accounts are owner-provided | M if any |
+| Third-party integrations (payments, messaging, email, maps, identity) and whether sandbox accounts exist | mocked locally, sandboxed on staging; accounts are owner-provided | M if any |
 
 ### C. Technology
 | Item | Why | |
@@ -59,8 +59,9 @@ Legend: **M** mandatory (blocks the factory), **R** recommended (a waiver is rec
 |---|---|---|
 | Environment list: local per-story stacks, CI, **staging**, **production**, **demo**; which exist, which must be created | the branch model maps to them | M |
 | For each deployed environment: provider/host, how it is reached (public URL, VPN/tailnet, SSH), OS, size | the deploy script needs a target | M |
+| For apps and packages: developer or registry accounts, signing keys and who holds them, tracks (internal, beta, public), review times, minimum OS or runtime versions, devices for testing | these take days to obtain | M if any |
 | Domain names, DNS control, TLS certificates (who issues/renews) | blocked releases are usually DNS/TLS | M |
-| Deploy mechanism (compose on a VM, Kubernetes, PaaS, serverless, app stores) and **who/what runs it** (CI runner label, SSH key, cloud role) | `release.sh` pushes; the deploy job must exist and be reachable | M |
+| Deploy mechanism (VM, Kubernetes, PaaS, serverless, app store, package registry, update channel) and **who/what runs it** (CI runner label, SSH key, cloud role) | `release.sh` pushes; the deploy job must exist and be reachable | M |
 | Database and storage for each environment: engine, size, backups, restore test, migration policy (forward-only?) | data safety | M |
 | Secrets management: where secrets live, who rotates, how CI and the deploy job read them (never in the repo) | the biggest incident source | M |
 | Rollback procedure and the smoke check that proves a release is healthy | `CMD_POST_RELEASE_CHECK` | M |
@@ -72,8 +73,9 @@ Legend: **M** mandatory (blocks the factory), **R** recommended (a waiver is rec
 ### E. The factory itself
 | Item | Why | |
 |---|---|---|
-| Machines: how many, OS, CPU, RAM, disk, network, who administers them, remote access (SSH keys) | sizes lanes (`factory doctor`: ~1 stack per 3 cores and per N GB) | M |
-| Agent CLIs and accounts: which agent(s), subscription or API, concurrency and **usage limits**, weekly caps, who renews | a limit hit at 3 a.m. stops everything | M |
+| The machine the factory runs on (one is enough): OS, CPU, RAM, disk, who administers it, whether it may stay on | sizes lanes (`factory doctor`: ~1 stack per 3 cores and per N GB) | M |
+| Further machines. Do not ask for them; note them if the owner offers some (`10-multi-machine.md`) | only a measured bottleneck needs one | O |
+| Agent CLIs and accounts: which agent(s) (`14-agent-compatibility.md`), subscription or API, concurrency and **usage limits**, weekly caps, who renews | a limit hit at 3 a.m. stops everything | M |
 | Spend policy: daily budget cap, alert threshold | `DAILY_BUDGET_USD` | M |
 | Model/effort policy: which model for authoring, routine builds, fixes, reviews | cost vs quality | R |
 | Alert channel: how the factory reaches the human (push, chat, email) and the quiet hours | `NOTIFY_CMD` | M |
@@ -92,7 +94,7 @@ Legend: **M** mandatory (blocks the factory), **R** recommended (a waiver is rec
 
 ## Readiness gate (all must be true to leave phase 1)
 - Every **M** item is `got` or `waived (reason, by whom)`.
-- Machines meet the capacity formula for the intended number of lanes (`factory doctor`).
+- The number of lanes fits the machine (`factory doctor`): fewer lanes, not more machines, is the answer when it does not.
 - A deploy target and a way to reach it exist, or the human consciously chose "integration only for now" (`AUTO_RELEASE=0`).
 - The alert channel works (send a test message).
 - The brief is committed and the human has read the one-page summary.

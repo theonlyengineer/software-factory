@@ -21,7 +21,13 @@
   exception to a rule the owner set.
 - **Forbidden:** `git -C`, `git reset`, `git checkout`, `git restore`, `git clean`, `git worktree remove`, force pushes,
   `--no-verify`, editing hooks / agent settings / CI workflows / anything under `.git`, touching other worktrees,
-  other projects' containers, or the production branch. {{PROTECT_PATHS_NOTE}}
-- Read only what you need; never print a whole file or log (grep first, `tail -40`). One run, one thread: no sub-agents.
+  other projects' containers, or the integration or production branch. A story that changes one of these paths is not delivered:
+  {{PROTECTED_PATHS}}. {{PROTECT_PATHS_NOTE}}
+- **Only your files.** Never format, lint-fix or regenerate the whole repository, and never run the complete CI beyond the gate
+  commands named in your task: other runs share this machine.
+- **Close what you open.** Stop every server, emulator, simulator and browser you started before you finish. Use the ports from
+  `FACTORY_PORT_BASE` (20 are yours), never a fixed one.
+- **Pin the clock** in tests that depend on a date, and do not let a test depend on the order or the data of another.
+- One command per call where you can (`cd x && git ...` may need an approval nobody can give). Read only what you need; never print a whole file or log (grep first, `tail -40`). One run, one thread: no sub-agents.
 - Keep your context short: if a long investigation is needed, write findings into the commit message or a note file in the
   worktree, not into chat.

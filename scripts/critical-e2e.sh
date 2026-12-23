@@ -12,7 +12,7 @@
 . "$(dirname "$0")/lib/common.sh"
 SHA=$(git_main rev-parse --verify "${1:?usage: critical-e2e.sh <commit>}^{commit}") || exit 2
 mkdir -p "$STATE_DIR/verdicts" "$WORKTREES"
-[ -n "$CMD_E2E_CRITICAL" ] && [ -n "$CMD_STACK_RESET" -o "$STACK_ENGINE" = none ] || { echo "critical-e2e: CMD_E2E_CRITICAL (and CMD_STACK_RESET) must be configured" >&2; exit 2; }
+[ -n "$CMD_E2E_CRITICAL" ] && { [ -n "$CMD_STACK_RESET" ] || [ "$STACK_ENGINE" = none ]; } || { echo "critical-e2e: CMD_E2E_CRITICAL (and CMD_STACK_RESET) must be configured" >&2; exit 2; }
 
 # Docker can leave a ghost endpoint that blocks removing a stack's network ("has active endpoints"); that stack name
 # then never starts again, and removing it fails silently. So every run takes a NEW slot, skipping slots whose network
@@ -26,7 +26,13 @@ n=1
 while [ $n -le 200 ]; do slot_blocked "$n" || break; n=$((n + 1)); done
 SLOT="verify-$n"
 WT="$WORKTREES/$SLOT"
-if [ -d "$WT" ]; then (cd "$WT" && git switch --detach --quiet "$SHA") || exit 2; else git_main worktree add --detach "$WT" "$SHA" >/dev/null || exit 2; fi
+# The slot is reused for its caches, so leftovers of the last run go first: a test that rewrites one tracked file would otherwise
+# make every later verification stop at "uncommitted changes". Ignored files (dependencies, build output) stay.
+reuse_slot() { [ -e "$WT/.git" ] && git -C "$WT" reset -q --hard && git -C "$WT" clean -qfd && git -C "$WT" switch --detach --quiet "$SHA"; }
+if ! reuse_slot 2>/dev/null; then
+  git_main worktree remove --force "$WT" >/dev/null 2>&1 || rm -rf "$WT"
+  git_main worktree prune; git_main worktree add --detach "$WT" "$SHA" >/dev/null || exit 2
+fi
 [ "$(sha_of "$WT")" = "$SHA" ] || { echo "critical-e2e: $WT is not at $SHA" >&2; exit 2; }
 [ -z "$(git -C "$WT" status --porcelain --untracked-files=no)" ] || { echo "critical-e2e: $WT has uncommitted changes" >&2; exit 2; }
 export_stack_env "$SLOT" "$WT" "$SHA" "$VERIFY_STACK_PREFIX"

@@ -5,34 +5,47 @@ All scripts live in `scripts/` (copied to `<project>/.factory/bin` by `factory i
 `state/progress.log`.
 
 ## Commands (`factory help`)
-`init`, `doctor`, `start`, `stop [--all]`, `status`, `health [--fix]`, `queue <lane> <ids>`, `park|unpark|retry <story>`,
-`logs`, `usage`, `deliver <story>`, `release [--check-only]`.
+`init [--update]`, `doctor`, `agent-smoke`, `start`, `restart`, `stop [--all]`, `status`, `health [--fix]`, `queue <lane> <ids>`, `park|unpark|retry <story>`,
+`allow <story>`, `machine <join|list|leave|remove>`, `hold|unhold <starts|deliveries|releases>`, `logs`, `usage`, `deliver <story>`, `release [--check-only]`.
 
 ## Script map
 | Script | Role |
 |---|---|
 | `drive.sh [--lane L] ids...` | the lane driver: build -> deliver -> next; INFRA retries, deferral, fix loop, parking-aware, one driver per story |
-| `run-agent.sh` + `adapters/*.sh` | one headless agent run, pid-registered; the only agent-specific code |
-| `parse-result.py` | output -> `DONE sha` / `BLOCKED reason` / `INFRA reason` + cost line |
-| `deliver.sh` | rebase, record pass, merge, push, release, refresh demo, clean (one at a time, priority) |
+| `run-agent.sh` + `adapters/*.sh` | one headless agent run, pid-registered, limited in time (`run-limited.py`), logged; the adapters are the only agent-specific code |
+| `parse-result.py` | output, errors and exit code of any CLI -> `DONE` / `BLOCKED` / `LIMIT` / `AUTH` / `CONFIG` / `INFRA` + usage |
+| `deliver.sh`, `deliver-verify.sh` | rebase, protected paths, full gate, record pass, merge that commit, push, release, refresh demo, clean (one at a time, priority) |
 | `record-critical.sh`, `critical-e2e.sh`, `verdict-check.py` | prove the exact commit; tag the pass (local or remote verifier) |
 | `release.sh` | production fast-forward + push + post-release smoke check |
 | `heavy` | machine-wide lock with priority and stale-owner takeover |
+| `lib/proc.sh` | process identity (pid + start time), locks, ending whole process trees |
 | `quiet.sh` | pause/resume story runs (whole process tree) and throttle their containers while a delivery tests |
 | `supervisor.sh` | release-first scheduling, parking, re-delivery, stall + heavy watchdogs, lane restarts |
 | `janitor.sh` | disk, caches, finished worktrees, leftover verification stacks |
 | `health.sh`, `preflight.sh`, `usage.sh`, `keepawake.sh` | report, doctor, cost, stay awake |
-| `verifier-daemon.sh` | verification machine: answers candidate commits through the git remote |
+| `machine.sh`, `verifier-daemon.sh` | OPTIONAL extra machines: one way to join; a verifier answers candidate commits through the git remote |
 | `install-hooks.sh`, `githooks/*` | production-branch guard, pre-push gate |
 | `plan-check.py`, `queue.py`, `trace-check.py`, `merge-json-keys.py`, `verdict-from-*.py` | plan and test tooling |
 | `selftest.sh` | the whole pipeline on a toy project with a stub agent |
 
 ## One story's life (what you will see in progress.log)
-`START attempt 1` -> agent builds -> `DONE sha` is logged only after delivery succeeded. In between: `CRITICAL-E2E-FAILED` or
-a rebase conflict -> `REBASE-FIX` (up to 3 short fix runs) -> `DONE ... (after fix run)`; otherwise `DELIVERY-FAILED`.
-`RELEASED <sha> to production` is written by delivery; `DEFERRED` when a dependency is missing; `INFRA-WAIT` when the agent
-could not run for infrastructure reasons (not counted); `PARKED` by the supervisor; `STALL`, `HEAVY-KILLED`, `LOW-DISK`,
-`BUDGET-HOLD` by the daemons.
+`START attempt 1` -> the agent builds in the worktree the factory made -> git is checked (committed, on its branch, something new)
+-> `DELIVERED <sha> to <integration>` -> `RELEASED <sha> to production` -> `DONE`. On the way:
+
+| Event | Meaning | What happens |
+|---|---|---|
+| `GATE-FAILED`, `CRITICAL-E2E-FAILED`, a rebase conflict | the code | `REBASE-FIX`: up to 3 short fix runs, each told what failed |
+| `UNVERIFIED` | the tests could not run | the same commit again, `UNVERIFIED_RETRY_MAX` times, then one fix run |
+| `DELIVERY-FAILED` | given back | the supervisor delivers it again, a limited number of times |
+| `PARKED` | protected paths, or too long in its fix loop | a human or the coordinator looks |
+| `INFRA-WAIT`, `AGENT-PAUSE`, `AGENT-RESUMED` | the agent is not available | all lanes wait and probe; nothing is counted |
+| `START-HOLD`, `HOLD`, `RELEASE-HELD` | on purpose, or disk, memory or the daily cap | waits, says why |
+| `DEFERRED`, `STUCK` | needs a story that is not built | asked again when the integration branch has moved |
+| `PUSH-PENDING`, `RELEASE-FAILED` | proven and merged, not out yet | retried every `RELEASE_RETRY_MIN` |
+| `BRANCH-MOVED` | another machine delivered during the tests | rebased and tested again; not counted |
+| `VERIFY-LOCAL` | no extra verifier answers | the critical tests run on this machine |
+| `LATE-COMMITS` | the branch gained commits during its tests | not merged; the worktree is kept |
+| `STALL`, `HEAVY-KILLED`, `LOW-DISK` | watchdogs | see 09 |
 
 ## Scheduling rules and why
 1. **One heavy job at a time** (`heavy`): the full gate, end-to-end suites and the critical run each start a stack; several
@@ -49,20 +62,29 @@ could not run for infrastructure reasons (not counted); `PARKED` by the supervis
 6. **Re-delivery**: built stories whose delivery failed are delivered again (limited per window; the window renews, because
    attempts burned on infrastructure faults must not park a story for good).
 7. **Stall watchdog**: no release for `RELEASE_STALL_MIN` while stories wait -> log, alert, clear counters, re-deliver.
-8. **Heavy watchdog**: a gate/critical job over `HEAVY_LIMIT_MIN`, a targeted E2E over `HEAVY_TARGETED_LIMIT_MIN`, is killed.
-9. **Infrastructure vs product failures**: `INFRA` results (network, API down, usage limit, killed run) never consume an attempt;
-   a day of ENOTFOUND once turned finished stories into failures.
-10. **Budget**: `DAILY_BUDGET_USD` pauses lanes instead of spending past the cap.
+8. **Heavy watchdog**: a gate/critical job over `HEAVY_LIMIT_MIN`, a targeted E2E over `HEAVY_TARGETED_LIMIT_MIN`, is killed. The time
+   counts from when it got the lock, not from when it joined the queue.
+9. **Infrastructure vs product failures**: `INFRA`, `LIMIT`, `AUTH` and `CONFIG` never consume an attempt; a day of ENOTFOUND once
+   turned finished stories into failures.
+10. **Budget**: `DAILY_BUDGET_USD` (reported cost) and `DAILY_RUN_CAP` (runs) pause lanes instead of spending past the cap.
+11. **Room to start**: no new run below `START_MIN_MEM_GB` or `DISK_CRITICAL_GB`, or above `MAX_AGENT_RUNS`; at most `MAX_LANE_STARTS` lanes
+    a round. Fifteen lanes started at once can fill a disk in minutes.
+12. **Holds**: a pause on purpose has a reason and an end, and shows in every health report until it is lifted.
 
 ## State files (`state/`, never in git)
-`progress.log`, `supervisor.log`, `janitor.log`; `runs/<story>.{build,fix}.{json,err,prompt}`, `<story>.merge` (rebase + test
+`progress.log`, `agent-runs.log` (every run with its usage), `supervisor.log`, `janitor.log`; `runs/<story>.{build,fix}.{json,err,prompt}`, `<story>.merge` (rebase + test
 output of the last delivery), `pids/<kind>.<name>`; `verdicts/<sha>.json`; markers `.parked.<id>`, `.fixing.<id>`,
-`.redeliver.<id>`, `.run.<id>`, `.release-stamp`, `lane-<name>.done|.stopped`; `deliver.lock/`.
+`.redeliver.<id>`, `.run.<id>`, `.built.<id>`, `.allow-protected.<id>`, `.agent-pause`, `holds/<name>`, `.release-stamp`, `lane-<name>.done|.stopped`; `deliver.lock/`.
 
 ## Starting and stopping
 `factory doctor` -> `factory start` (keepawake, supervisor, janitor) -> `factory queue lane-1 ST-...` or drop `queues/lane-1.txt`;
 the supervisor starts lanes within 2 minutes. Editing a queue file restarts a finished lane. `factory stop --all` stops everything
 (agents included); in-flight worktrees stay, and the same queue resumes where it left off.
+
+## Updating the scripts
+`scripts/factory init <repo> --update` swaps in a new copy (running scripts keep their old file), keeps your configuration, prompts and
+adapters, and names what differs. Then `install-hooks.sh` and `factory restart`; health warns while a daemon runs old code. Never edit
+a script in place while it runs: bash reads it as it goes.
 
 ## Manual writes to the main checkout
 Take the delivery lock first (`lock_take` on `state/deliver.lock`) - a manual commit during a delivery corrupts its rebase and

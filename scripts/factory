@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 # factory: the one command an operator (or the coordinating agent) uses.
-#   factory init <repo> [--name N] [--update]   scaffold <repo>/.factory (config, prompts, queues, bin); --update refreshes bin only
+#   factory init <repo> [--name N] [--agent A] [--update]   scaffold <repo>/.factory; --update refreshes the scripts only
 #   factory doctor                              check the machine and configuration, size the parallelism
 #   factory start [--no-keepawake]              start supervisor + janitor (+ lanes from queues/*.txt via the supervisor)
+#   factory restart                             restart the daemons (after an update; runs and lanes go on)
 #   factory stop [--all]                        stop the daemons; --all also lane drivers and agent runs
 #   factory status | health [--fix]             the health report (see health.sh)
 #   factory queue <lane> <story-id>...          append stories to a lane's queue (creates the lane)
 #   factory park|unpark <story>                 take a story out of / back into the flow
 #   factory retry <story>                       clear a story's counters and unpark it
+#   factory allow <story>                       let ONE story change protected paths (the human decides)
+#   factory hold <starts|deliveries|releases> "<why>" --for <minutes> | --until-lifted-by <who>     stop one kind of work on purpose
+#   factory unhold <starts|deliveries|releases> lift a hold
 #   factory logs [n]                            last n lines of progress.log and supervisor.log
 #   factory usage [hours]                       agent cost and rate
 #   factory deliver <story>                     deliver a finished story by hand (same path as the driver)
 #   factory release [--check-only]              release the integration branch by hand
+#   factory machine join|list|leave|remove      OPTIONAL extra machines, all onboarded the same way (see machine.sh)
 #   factory agent-smoke                         ONE real tiny agent run: proves permissions, trust, deny rules, adapter (run before lanes)
 #   factory schedule [--install]               print/install the 30-minute health check (cron, launchd or systemd)
 #   factory matrix                              run the scheduled full test matrix on the integration branch (CMD_E2E_MATRIX)
@@ -24,20 +29,36 @@ cmd=${1:-help}; [ $# -gt 0 ] && shift
 case "$cmd" in
   init)
     repo=${1:?usage: factory init <repo> [--name N] [--update]}; shift
-    name=""; update=0
-    while [ $# -gt 0 ]; do case "$1" in --name) name=$2; shift ;; --update) update=1 ;; esac; shift; done
+    name=""; update=0; agent=""
+    while [ $# -gt 0 ]; do case "$1" in --name) name=$2; shift ;; --agent) agent=$2; shift ;; --update) update=1 ;; *) echo "factory init: unknown argument $1" >&2; exit 2 ;; esac; shift; done
     repo=$(cd "$repo" && pwd) || exit 2
     [ -d "$repo/.git" ] || [ -f "$repo/.git" ] || { echo "factory init: $repo is not a git repository" >&2; exit 2; }
     [ -n "$name" ] || name=$(basename "$repo" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')
     f="$repo/.factory"; mkdir -p "$f/bin" "$f/prompts" "$f/queues" "$f/state"
-    # scripts are copied, not linked: the project carries the exact version it was run with
-    rm -rf "$f/bin"; mkdir -p "$f/bin"
-    cp -R "$HERE"/. "$f/bin/"
-    chmod +x "$f/bin/"* "$f/bin/adapters/"* 2>/dev/null
+    # scripts are copied, not linked: the project carries the exact version it was run with. The copy is prepared beside the old
+    # one and swapped in: a script that is running keeps its old file (a file edited in place corrupts a running bash script).
+    rm -rf "$f/bin.new"; mkdir -p "$f/bin.new"; cp -R "$HERE"/. "$f/bin.new/"; rm -rf "$f/bin.new/__pycache__"
+    chmod +x "$f/bin.new/"*.sh "$f/bin.new/"*.py "$f/bin.new/heavy" "$f/bin.new/factory"
+    for a in "$f/bin/adapters/"*.sh; do      # the project's own adapters live in .factory/adapters, where an update leaves them alone
+      [ -e "$a" ] && [ ! -e "$HERE/adapters/$(basename "$a")" ] && { mkdir -p "$f/adapters"; [ -e "$f/adapters/$(basename "$a")" ] || cp "$a" "$f/adapters/"; echo "factory: kept your adapter $(basename "$a") in $f/adapters"; }
+    done
+    rm -rf "$f/bin.old"; mv "$f/bin" "$f/bin.old"; mv "$f/bin.new" "$f/bin"; rm -rf "$f/bin.old"
+    if [ "$update" = 1 ]; then
+      for p in "$SKILL_ROOT"/templates/prompts/*.md; do cmp -s "$p" "$f/prompts/$(basename "$p")" || echo "factory: prompt differs from the skill's (yours was kept; compare): prompts/$(basename "$p")"; done
+      for k in $(sed -n 's/^#* *\([A-Z][A-Z0-9_]*\)=.*/\1/p' "$SKILL_ROOT/templates/factory.conf.example"); do grep -q "$k=" "$f/factory.conf" 2>/dev/null || missing="${missing:-} $k"; done
+      [ -z "${missing:-}" ] || echo "factory: settings you do not have yet (their defaults apply; see templates/factory.conf.example):$missing"
+      echo "factory: scripts updated. Install the hooks again (bin/install-hooks.sh $repo), then: $f/bin/factory restart"
+      exit 0
+    fi
     if [ "$update" = 0 ]; then
-      [ -f "$f/factory.conf" ] || sed -e "s#^REPO=.*#REPO=$repo#" -e "s#^PROJECT_NAME=.*#PROJECT_NAME=$name#" "$SKILL_ROOT/templates/factory.conf.example" > "$f/factory.conf"
+      if [ -z "$agent" ]; then      # name the agent only when there is exactly one candidate on this machine; never guess
+        found=""; for c in claude:claude codex:codex agy:antigravity opencode:opencode; do command -v "${c%%:*}" >/dev/null 2>&1 && found="$found ${c#*:}"; done
+        set -- $found; [ $# = 1 ] && agent=$1
+        [ -n "$agent" ] || echo "factory: set AGENT_ADAPTER in factory.conf (installed here:${found:- none known})"
+      fi
+      [ -f "$f/factory.conf" ] || sed -e "s#^REPO=.*#REPO=$repo#" -e "s#^PROJECT_NAME=.*#PROJECT_NAME=$name#" -e "s#^AGENT_ADAPTER=[a-z]*#AGENT_ADAPTER=$agent#" "$SKILL_ROOT/templates/factory.conf.example" > "$f/factory.conf"
       for p in "$SKILL_ROOT"/templates/prompts/*.md; do [ -f "$f/prompts/$(basename "$p")" ] || cp "$p" "$f/prompts/"; done
-      exclude="$repo/.git/info/exclude"; [ -f "$repo/.git" ] || { mkdir -p "$(dirname "$exclude")"; grep -qxF '.factory/state/' "$exclude" 2>/dev/null || echo '.factory/state/' >> "$exclude"; }
+      exclude="$repo/.git/info/exclude"; [ -f "$repo/.git" ] || { mkdir -p "$(dirname "$exclude")"; for l in .factory/state/ .factory/machine.conf; do grep -qxF "$l" "$exclude" 2>/dev/null || echo "$l" >> "$exclude"; done; }
     fi
     echo "factory: $f ready. Next: edit $f/factory.conf (see references/11-adapting-to-stack.md), then: $f/bin/factory doctor"
     ;;
@@ -49,33 +70,58 @@ case "$cmd" in
   release)  exec "$HERE/release.sh" "$@" ;;
   matrix)   exec "$HERE/matrix-check.sh" "$@" ;;
   schedule) exec "$HERE/install-schedule.sh" "${1:---print}" "${2:-}" ;;
+  machine)  exec "$HERE/machine.sh" "$@" ;;
   agent-smoke) exec "$HERE/agent-smoke.sh" "$@" ;;
   start)
     . "$HERE/lib/common.sh"
+    top=$(git -C "$FACTORY_DIR" rev-parse --show-toplevel 2>/dev/null)
+    [ -z "$top" ] || [ "$(cd -P "$top" && pwd)" = "$(cd -P "$REPO" 2>/dev/null && pwd)" ] || { echo "factory: factory.conf belongs to the checkout $REPO, this one is $top. Another machine or clone joins first: factory machine join" >&2; exit 1; }
+    [ -z "$MACHINE_NAME" ] || [ -n "$MACHINE_READY" ] || { echo "factory: this machine has not finished joining (factory machine join)" >&2; exit 1; }
     keep=1; [ "${1:-}" = "--no-keepawake" ] && keep=0
-    [ $keep = 1 ] && ! pid_running lane keepawake && { nohup "$HERE/keepawake.sh" > /dev/null 2>&1 < /dev/null & echo $! > "$(pid_file lane keepawake)"; }
-    for d in supervisor janitor; do
-      if pid_running lane "$d"; then echo "$d already running"; else (cd "$HERE" && nohup "./$d.sh" > "$STATE_DIR/$d.out" 2>&1 < /dev/null &); echo "$d started"; fi
+    [ $keep = 1 ] && ! pid_running lane keepawake && { nohup "$HERE/keepawake.sh" > /dev/null 2>&1 < /dev/null & pid_register_as lane keepawake $!; }
+    ds=$(role_daemons); [ -z "${FACTORY_VERIFIER:-}" ] || [ -n "$MACHINE_ROLE" ] || { ds="$ds verifier"; echo "factory: FACTORY_VERIFIER alone is not enough any more: the other machines do not see this verifier and test for themselves. Run once here: factory machine join --role verifier --name <name>"; }
+    for d in $ds; do
+      if pid_running lane "$d"; then echo "$d already running"; else (cd "$HERE" && nohup "./$(daemon_script "$d")" > "$STATE_DIR/$d.out" 2>&1 < /dev/null &); echo "$d started"; fi
     done
-    [ -n "${FACTORY_VERIFIER:-}" ] && ! pid_running lane verifier && (cd "$HERE" && nohup ./verifier-daemon.sh > "$STATE_DIR/verifier.out" 2>&1 < /dev/null &)   # set FACTORY_VERIFIER=1 on the verification machine
-    echo "lanes in $FACTORY_DIR/queues start within 2 minutes (supervisor)"
+    [ "$MACHINE_ROLE" = verifier ] || echo "lanes in $QUEUES start within 2 minutes (supervisor)"
     ;;
+  restart)     # only the daemons: they keep nothing in memory, and what they started runs in its own processes
+    . "$HERE/lib/common.sh"
+    for d in supervisor janitor verifier; do
+      pid_running lane "$d" || continue
+      p=$(pid_of lane "$d"); kill "$p" 2>/dev/null; for _ in 1 2 3 4 5 6 7 8 9 10; do pid_alive "$p" || break; pkill -P "$p" sleep 2>/dev/null; sleep 1; done
+      (cd "$HERE" && nohup "./$(daemon_script "$d")" > "$STATE_DIR/$d.out" 2>&1 < /dev/null &); echo "$d restarted"
+    done
+    ;;
+  hold)
+    . "$HERE/lib/common.sh"
+    usage='usage: factory hold <starts|deliveries|releases> "<why>" --for <minutes> | --until-lifted-by <who>'
+    what=${1:-}; why=${2:-}; how=${3:-}; val=${4:-}
+    case "$what" in starts|deliveries|releases) ;; *) echo "$usage" >&2; exit 2 ;; esac
+    [ -n "$why" ] && [ -n "$val" ] || { echo "$usage   (a hold without an end or a name outlives its reason)" >&2; exit 2; }
+    case "$how" in --for) case "$val" in *[!0-9]*) echo "$usage" >&2; exit 2 ;; esac; end=$(( $(now) + val * 60 )); who="its time" ;; --until-lifted-by) end=0; who=$val ;; *) echo "$usage" >&2; exit 2 ;; esac
+    mkdir -p "$STATE_DIR/holds"; printf '%s\n%s\n%s\n' "$end" "$who" "$why" > "$STATE_DIR/holds/$what"
+    log_event lane HOLD "$what: $why"; hold_text "$what"
+    ;;
+  unhold) . "$HERE/lib/common.sh"; case "${1:-}" in starts|deliveries|releases) rm -f "$STATE_DIR/holds/$1"; log_event lane UNHOLD "$1"; echo "lifted: $1" ;; *) echo "usage: factory unhold <starts|deliveries|releases>" >&2; exit 2 ;; esac ;;
+  allow)  . "$HERE/lib/common.sh"; [ -z "${FACTORY_AGENT_RUN:-}" ] || { echo "refused: an agent run cannot allow itself" >&2; exit 1; }
+          : > "$STATE_DIR/.allow-protected.${1:?story}"; log_event "$1" PROTECTED-ALLOWED "by hand"; echo "$1 may change protected paths once" ;;
   stop)
     . "$HERE/lib/common.sh"
-    for d in supervisor janitor keepawake verifier; do p=$(pid_of lane "$d"); pid_alive "$p" && { kill_tree "$p" TERM; echo "$d stopped"; }; rm -f "$(pid_file lane "$d")"; done
+    for d in supervisor janitor keepawake verifier; do if pid_running lane "$d"; then end_tree "$(pid_of lane "$d")"; echo "$d stopped"; fi; pid_unregister lane "$d"; done
     if [ "${1:-}" = "--all" ]; then
-      for k in lane build fix deliver; do list_runs "$k" | while read -r n p; do kill_tree "$p" TERM; echo "$k $n stopped"; done; done
+      for k in lane build fix deliver; do list_runs "$k" | while read -r n p; do end_tree "$p"; echo "$k $n stopped"; done; done
     fi
     ;;
   queue)
     . "$HERE/lib/common.sh"
     lane=${1:?usage: factory queue <lane> <story-id>...}; shift
-    mkdir -p "$FACTORY_DIR/queues"; for s in "$@"; do echo "$s" >> "$FACTORY_DIR/queues/$lane.txt"; done
+    mkdir -p "$QUEUES"; for s in "$@"; do echo "$s" >> "$QUEUES/$lane.txt"; done
     rm -f "$STATE_DIR/lane-$lane.done" "$STATE_DIR/lane-$lane.stopped"; echo "queued $# stories in lane $lane"
     ;;
   park)   . "$HERE/lib/common.sh"; : > "$STATE_DIR/.parked.${1:?story}"; log_event "$1" PARKED "by hand"; echo "parked $1" ;;
   unpark) . "$HERE/lib/common.sh"; rm -f "$STATE_DIR/.parked.${1:?story}" "$STATE_DIR/.fixing.$1"; log_event "$1" UNPARKED "by hand"; echo "unparked $1 (the supervisor re-delivers it, or restart its lane)" ;;
-  retry)  . "$HERE/lib/common.sh"; s=${1:?story}; rm -f "$STATE_DIR/.parked.$s" "$STATE_DIR/.fixing.$s" "$STATE_DIR/.redeliver.$s"; log_event "$s" RETRY-RESET "by hand"; echo "reset $s" ;;
+  retry)  . "$HERE/lib/common.sh"; s=${1:?story}; rm -f "$STATE_DIR/.parked.$s" "$STATE_DIR/.fixing.$s" "$STATE_DIR/.redeliver.$s" "$RUNS/$s.last-error"; log_event "$s" RETRY-RESET "by hand"; echo "reset $s" ;;
   logs)   . "$HERE/lib/common.sh"; n=${1:-30}; echo "--- progress.log"; tail -n "$n" "$LOG" 2>/dev/null; echo "--- supervisor.log"; tail -n "$n" "$SUPLOG" 2>/dev/null ;;
   help|-h|--help|"") awk 'NR==1{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0" ;;
   *) echo "factory: unknown command $cmd (try: factory help)" >&2; exit 2 ;;

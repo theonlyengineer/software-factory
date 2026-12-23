@@ -6,7 +6,7 @@ contract. The templates are in `templates/prompts/`; `drive.sh` renders `{{PLACE
 
 ## Structure of a build prompt
 1. Identity and scope: ONE story, the repository, where the plan is, which documents to read (only what is needed).
-2. Steps in order, each testable: check dependencies -> create/continue the worktree -> tests first -> build -> gates ->
+2. Steps in order, each testable: check dependencies -> continue what is in the worktree (the factory made it) -> tests first -> build -> gates ->
    rebase -> commit -> stop.
 3. The rules block (`_common.md`) appended to every run.
 4. The result protocol: the final line is exactly `RESULT: DONE <short sha>` or `RESULT: BLOCKED <one-line reason>`;
@@ -31,6 +31,11 @@ Run each command class once under the real permission settings. A command on the
 "needs approval"). When a wrapper's destructive form needs approval, the prompt names the allowed equivalent. Never tell a run
 to do something it is not allowed to do.
 
+## The prompt and the driver must agree
+If a rule says "done only when the whole CI passes" while the driver runs the CI itself, every agent starts a full run and the machine
+collapses. State once who runs what: the agent the narrow checks and the gate, the delivery the gate and the critical set. A retry is
+told what stopped the last try (the driver appends it), so it does not rediscover it.
+
 ## Prompt kinds
 | Template | Used for |
 |---|---|
@@ -48,6 +53,6 @@ to do something it is not allowed to do.
 authoring plans, security-sensitive and money paths; record the policy in the brief. Measure with `factory usage`.
 
 ## Writing a good custom prompt
-State the outcome in business terms with the numbers a test can check ("invoice 1,000.00 + 5% = 1,050.00; credit 400.00 + 20.00 =
-420.00; balance 630.00"). List the stories it maps to. List the process rules that matter for THIS story only; the common block
+State the outcome in business terms with the numbers a test can check ("3 items at 20.00 less 10% = 54.00; after
+returning one, 36.00"). List the stories it maps to. List the process rules that matter for THIS story only; the common block
 carries the rest.

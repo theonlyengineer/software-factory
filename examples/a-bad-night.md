@@ -7,7 +7,7 @@ A real cascade, anonymised, to show how faults chain and why every guard exists.
    *Guard: a fresh stack name per run, stuck names skipped, always torn down (`critical-e2e.sh`).*
 2. The failure was reported as `CRITICAL-E2E-FAILED`, the same word as a real test failure, so the fix loop (3 attempts per
    story) burned all attempts on three stories and parked them as `DELIVERY-FAILED`.
-   *Guard: stack-start failures are distinguishable (exit 2) and the stall watchdog clears the counters; counters renew.*
+   *Guard: "could not verify" is its own result: the same commit is tried again and no fix run is paid for; counters renew.*
 3. Nobody looked. The coordinator only reacted when the owner asked for status, hours later.
    *Guard: `health.sh` every 30 minutes, acted on without asking; `RELEASE_STALL_MIN` watchdog alerts on its own.*
 4. Meanwhile "release first" scheduling paused every new build while three fix runs existed, so development stopped too.

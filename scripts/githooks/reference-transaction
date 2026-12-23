@@ -9,7 +9,10 @@ prod=$(git config --get factory.productionBranch 2>/dev/null || echo main)
 is_zero() { case "$1" in '' | *[!0]*) return 1 ;; *) return 0 ;; esac; }
 current=$(git rev-parse -q --verify "refs/heads/$prod" 2>/dev/null) || current=""
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=""
+int=$(git config --get factory.integrationBranch 2>/dev/null) || int=""
+agent_may_not_move() { [ -n "${FACTORY_AGENT_RUN:-}" ] || return 1; case "$1" in "refs/heads/$int"|refs/tags/e2e-critical/*) return 0 ;; esac; return 1; }
 while read -r old new ref; do
+  if agent_may_not_move "$ref"; then echo "refused: an agent run does not move $ref; the delivery does" >&2; exit 1; fi
   [ "$ref" = "refs/heads/$prod" ] || continue
   # not a move: the branch keeps the commit it has (pack-refs, gc)
   if ! is_zero "$new" && [ -n "$current" ] && [ "$new" = "$current" ]; then continue; fi

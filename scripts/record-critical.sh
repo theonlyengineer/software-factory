@@ -21,6 +21,7 @@ if git ls-remote --exit-code --tags "$REMOTE" "refs/tags/$TAG" >/dev/null 2>&1; 
   git fetch -q "$REMOTE" "+refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null && { echo "record-critical: $SHA already has its critical pass on $REMOTE"; exit 0; }
 fi
 
+if [ "$VERIFY_MODE" = remote ] && [ "$VERIFY_FALLBACK" = 1 ] && ! verifier_answers; then echo "record-critical: no verifier answers; testing on this machine"; VERIFY_MODE=local; fi
 if [ "$VERIFY_MODE" = remote ]; then
   git push -q "$REMOTE" "$SHA:refs/factory/candidates/$SHA" || { echo "record-critical: cannot offer $SHA to the verifier" >&2; exit 2; }
   echo "record-critical: $SHA offered to the verifier; waiting up to $VERIFY_TIMEOUT_MIN min"
@@ -31,10 +32,18 @@ if [ "$VERIFY_MODE" = remote ]; then
     fi
     if git ls-remote --exit-code "$REMOTE" "refs/factory/rejected/$SHA" >/dev/null 2>&1; then
       git fetch -q "$REMOTE" "+refs/factory/rejected/$SHA:refs/factory/rejected/$SHA" 2>/dev/null
-      { echo "critical-e2e: FAILED on the verifier:"; git cat-file -p "refs/factory/rejected/$SHA" 2>/dev/null | sed 's/^/  /'; } >&2
+      answer=$(git cat-file -p "refs/factory/rejected/$SHA" 2>/dev/null)
+      if printf '%s' "$answer" | grep -q '^unverified: '; then     # nothing was learned about the code: withdraw the answer, so the commit can be offered again
+        git push -q "$REMOTE" ":refs/factory/rejected/$SHA" ":refs/factory/candidates/$SHA" 2>/dev/null; git update-ref -d "refs/factory/rejected/$SHA"
+        { echo "record-critical: the verifier could not complete the tests:"; printf '%s\n' "$answer" | sed 's/^/  /'; } >&2; exit 2
+      fi
+      { echo "critical-e2e: FAILED on the verifier:"; printf '%s\n' "$answer" | sed 's/^/  /'; } >&2
       exit 1
     fi
-    sleep 20
+    if [ "$VERIFY_FALLBACK" = 1 ] && ! verifier_answers; then
+      git push -q "$REMOTE" ":refs/factory/candidates/$SHA" 2>/dev/null; echo "record-critical: the verifier went silent; the offer is withdrawn" >&2; exit 2
+    fi
+    sleep "${VERIFY_POLL:-20}"
   done
   echo "record-critical: the verifier did not answer in $VERIFY_TIMEOUT_MIN min" >&2; exit 2
 fi

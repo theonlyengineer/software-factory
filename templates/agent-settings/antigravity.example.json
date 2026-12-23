@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "read_file(*)",
+      "command(git status)", "command(git diff)", "command(git log)", "command(git show)", "command(git add)",
+      "command(git commit)", "command(git rebase)", "command(git rev-parse)", "command(git branch --show-current)",
+      "command(./run)", "command(grep)", "command(rg)", "command(sed)", "command(head)", "command(tail)", "command(ls)", "command(cat)",
+      "command(mkdir)"
+    ],
+    "deny": [
+      "command(git push)", "command(git reset)", "command(git restore)", "command(git clean)", "command(git config)",
+      "command(git update-ref)", "command(git worktree)", "command(git -C)", "command(sudo)", "command(regex:.*--no-verify.*)",
+      "command(regex:rm -rf (/|~).*)"
+    ]
+  },
+  "enableTerminalSandbox": false
+}

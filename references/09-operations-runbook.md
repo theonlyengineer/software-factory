@@ -38,17 +38,22 @@ Unverified: <anything not covered>.
 | no release > 2h, stories waiting | `runs/<story>.merge` tail | stack-start failure -> fix infra; test failures -> fix run; nothing running -> `factory health --fix` |
 | many critical failures at once | memory, load, leftover stacks, disk, network | stop leftovers, wait for quiet, rerun; do NOT touch tests yet |
 | the same one test fails every time | the failure text | real defect (story's own test or a regression): fix run; if > `PARK_AFTER_MIN`, parked - read it yourself |
-| `INFRA-WAIT` lines | network/API/usage limit | wait; confirm connectivity; if the usage limit: the lanes sleep and resume by themselves; tell the owner once |
+| `AGENT-PAUSE` | the reason in `factory health` | LIMIT: nothing to do, lanes go on by themselves; tell the owner once. AUTH: the owner logs in. CONFIG: repair the setting or the CLI; the next probe picks it up |
+| `UNVERIFIED` | `runs/<story>.merge`: stack, device, disk, network | repair the test environment; do NOT touch the story |
+| `PARKED`: protected paths | the file list in `runs/<story>.merge` | ask the owner; `factory allow <story>` + `factory unpark <story>`, or take the change out |
+| a hold you did not expect | its reason and who lifts it | still true? If the reason is gone, ask that person; never leave a stale one |
+| nothing seems to move, everything "runs" | how old is the newest output or commit of each run? | alive is not progress: a hung copy or connection looks healthy; end that run |
 | `HEAVY-KILLED` | which job, how long | investigate looping test; fix the cause |
 | `LOW-DISK` | `df`, docker volumes, build caches | janitor ran? trim caches; remove stale worktrees; grow disk |
 | supervisor/janitor dead | `factory health --fix` | restarted; look at `*.out` for why |
-| PUSH-PENDING | `runs/<story>.merge` | usually a refused push (credentials/scope); fix and the next delivery retries |
+| PUSH-PENDING | `runs/<story>.merge` | usually a refused push (credentials/scope); fix it, the supervisor retries |
 | RELEASE-FAILED / POST-RELEASE-CHECK-FAILED | deploy log | roll back or fix forward now; alert the owner |
 | lane not running | queue file, `.done` marker | the supervisor restarts it; if it dies repeatedly read `runs/lane-*.out` |
 
 ## When you change the pipeline
 1. State the fault and the cause (one line).
-2. Make the smallest change that removes the cause AND add a guard (check, limit, prompt line) so it cannot recur silently.
+2. Never edit a script that is running; replace the file (`factory init --update`, or write a new file and `mv` it), then restart daemons.
+   Make the smallest change that removes the cause AND add a guard (check, limit, prompt line) so it cannot recur silently.
 3. Test it: `scripts/selftest.sh`, then watch one real delivery.
 4. Add or update the catalog entry (`08`).
 5. Tell the owner in two lines what was wrong and that it is fixed (or not yet proven).
@@ -62,6 +67,19 @@ parked, what to watch).
 Stories delivered per day = `RELEASED` lines per day (`grep RELEASED progress.log`); cost per story from `cost=$` lines; the
 critical-run duration from `verdicts` timestamps. Report ranges from measured clean days; never promise a date from a plan
 count alone. The limit is nearly always the single machine's capacity (one critical run at a time), then the agent's usage cap.
+
+Report three numbers for a backlog: done, total, added. A backlog that agents extend themselves (follow-ups, gaps they find) can grow
+faster than it shrinks: limit follow-ups to one level, put minor ones in a later pass, and tell the owner when "added" exceeds "done".
+
+## Diverged
+Only with several builders: a push failed during an outage, another machine delivered meanwhile, and now the integration branch here and on the
+remote each have commits the other lacks. Health reports FAIL. The local commits passed their tests, but not together with the others', so they
+go through the line once more, as one story (the main checkout must be clean):
+```
+git worktree add -b story/RESCUE-1 <worktrees>/RESCUE-1 <integration>
+git reset --keep origin/<integration>
+.factory/bin/factory deliver RESCUE-1
+```
 
 ## What not to do
 Do not weaken a test to make a release go. Do not bypass the deploy guard. Do not merge by hand into the integration or

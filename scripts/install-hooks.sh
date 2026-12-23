@@ -9,6 +9,8 @@ hooks="$common/hooks"; mkdir -p "$hooks"
 for h in reference-transaction pre-push; do cp "$FACTORY_BIN/githooks/$h" "$hooks/$h.new" && chmod 755 "$hooks/$h.new" && mv -f "$hooks/$h.new" "$hooks/$h"; done
 git -C "$repo" config core.hooksPath "$hooks"
 git -C "$repo" config factory.productionBranch "$PRODUCTION_BRANCH"
+git -C "$repo" config factory.integrationBranch "$INTEGRATION_BRANCH"
 [ -n "$CMD_GATE_FAST" ] && git -C "$repo" config factory.gateFast "$CMD_GATE_FAST"
 git -C "$repo" config factory.heavy "$FACTORY_BIN/heavy"
+git -C "$repo" config factory.heavyLock "$HEAVY_LOCK"      # a push by hand must wait for the same lock as the factory
 echo "factory hooks installed in $hooks (production branch: $PRODUCTION_BRANCH)"

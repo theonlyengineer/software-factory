@@ -1,6 +1,7 @@
 ---
 name: software-factory
 description: Run an autonomous software factory that takes a product idea from discovery and research to a continuously tested, released product. Use when asked to build a whole product (or a large body of features) with unattended coding agents; to research and reverse-engineer reference software and turn it into a dependency-ordered plan; to set up the headless build/test/release pipeline (lanes, delivery, critical end-to-end gate, supervisor, janitor, deploy guard) for any project; or to operate and repair such a pipeline. Not for a single small change in an existing repo.
+compatibility: Any coding agent that can run shell commands (Codex, Antigravity, opencode, Claude Code and others). Needs git, bash 3.2+, python3; macOS or Linux.
 ---
 
 # Software factory
@@ -12,14 +13,16 @@ done and recorded by agents.
 
 This skill carries the complete, proven system: scripts (`scripts/`), prompt and document templates (`templates/`), and the
 knowledge (`references/`), including the failure catalog of everything that went wrong before and how it is now prevented.
-Nothing here is specific to a product, a stack or a machine; the one adapter file is `factory.conf`.
+Nothing here is specific to a product, a stack, a machine or an agent: web, mobile, desktop, backend, command-line and library
+products differ only in the commands in `factory.conf`, and coding agents only in a small adapter.
 
 ## Hard rules (never negotiable, in every phase)
 1. **Prove the exact commit before it moves.** The critical end-to-end tests pass on the rebased commit, with no retries,
-   before the integration branch moves; the pass is recorded as a tag; the deploy refuses a commit without it.
+   before the integration branch moves; what is merged is that commit, not a branch name; the pass is recorded as a tag; the deploy refuses a commit without it.
 2. **Never weaken a check to pass it.** No deleted, skipped or loosened test, no relaxed threshold, no accepted contradicting
    snapshot. Fix the cause. Expected values for money/dates/permissions are computed independently, never read back.
-3. **The writer is never the reviewer is never the approver.** Independent sessions review flows, plans and code.
+3. **The writer is never the reviewer is never the approver.** Independent sessions review flows, plans and code. A run that says
+   "done" is checked against git, and the delivery runs the gate itself.
 4. **Nothing without a flow step.** No endpoint, table, control or option that no approved flow step needs.
 5. **One heavy job at a time per machine** (`scripts/heavy`). Overloading a machine produces failures that look like bugs.
 6. **Release first.** A delivery outranks a new build; a stuck story is parked after a bounded time, never allowed to block.
@@ -27,9 +30,10 @@ Nothing here is specific to a product, a stack or a machine; the one adapter fil
    text, physical devices, and exceptions to rules they set. Everything else: decide, record, continue.
 8. **Be honest in reports.** Say what ran and what it asserted, what is not covered, and what is unverified. Never claim
    comprehensive coverage because a suite is green. Never promise a date without a measured rate.
-9. **Least privilege for agents.** Headless runs use an allow list the human approved, settings passed explicitly, deny rules
-   proven by `factory agent-smoke`. Never widen an agent's permissions on your own; bypass mode is opt-in.
-10. **Nothing project- or machine-specific in the skill; no secrets anywhere in the repo.**
+9. **Least privilege for agents.** Headless runs use a sandbox or an allow list the human approved, proven by
+   `factory agent-smoke`. Never widen an agent's permissions on your own; bypass mode is opt-in.
+10. **Every hold has a reason and an end** (`factory hold`): a time, or the name of who lifts it.
+11. **Nothing project- or machine-specific in the skill; no secrets anywhere in the repo.**
 
 ## The phases
 Work through them in order; each ends with a gate you must pass before the next. Details are in `references/`.
@@ -37,7 +41,7 @@ Work through them in order; each ends with a gate you must pass before the next.
 | # | Phase | Output | Reference |
 |---|---|---|---|
 | 0 | **Orient**: is there a plan? a repo? a farm? read the brief if one exists | decision on which phases to run | this file |
-| 1 | **Discovery brainstorm** with the human, and the **tier** (`13-right-sizing.md`): vision, users, scope, compliance, stack, **deployment environments, accounts, budgets, machines, agent limits** | `factory-brief.md` with every mandatory item filled or explicitly waived; readiness gate green | `01-discovery-brainstorm.md` |
+| 1 | **Discovery brainstorm** with the human, and the **tier** (`13-right-sizing.md`): vision, users, scope, compliance, stack, **deployment environments, accounts, budgets, the machine, agent limits** | `factory-brief.md` with every mandatory item filled or explicitly waived; readiness gate green | `01-discovery-brainstorm.md` |
 | 2 | **Research and plan** (skip if a reviewed plan exists): study reference software, reverse-engineer what is observable, build the feature inventory, map to epics/stories/slices, check mechanically, review independently | `research/` (raw sources + inventory), `plan/` (stories, dependency order), `plan-check` clean | `02-research-and-plan.md` |
 | 3 | **Foundations**: repo, rules file, stack adapter, gates, hooks, CI + deploy guard, environments, `factory init`, `factory doctor` | a repo where `gate` and the critical run work, `factory agent-smoke` says READY (one real agent run) | `04`, `05`, `11`, `12` |
 | 4 | **Walking skeleton**: build ONE thin vertical slice through the whole lifecycle (flow, plan, tests, build, verify, release, smoke check) before scaling | a released slice; every adapter command proven | `03`, `06`, `12` |
@@ -48,14 +52,18 @@ Work through them in order; each ends with a gate you must pass before the next.
 - `ls` the project: a `.factory/` directory means the factory is installed (run `.factory/bin/factory health`). A `plan/` or
   similar means a plan exists: run `plan-check.py` on it before trusting it. A `factory-brief.md` means discovery was done.
 - If installing: `scripts/factory init <repo>` copies the scripts into `<repo>/.factory/bin` (the project carries the exact
-  version it runs) and writes `factory.conf` and the prompt templates. Then `.factory/bin/factory doctor`.
+  version it runs) and writes `factory.conf` and the prompt templates. Name the agent that will do the headless runs
+  (`AGENT_ADAPTER`; `references/14-agent-compatibility.md`). Then `.factory/bin/factory doctor`.
+- One machine is enough for every phase. Never make a further one a condition; if the owner wants one, it joins with
+  `factory machine join` and the factory goes on when it disappears.
+- If it is installed already: `scripts/factory init <repo> --update`, then `install-hooks.sh` and `factory restart`.
 - Prove the install before trusting it: `scripts/selftest.sh` runs the whole pipeline on a toy project with a stub agent
-  (about a minute, macOS and Linux). If that fails on this machine, fix that first.
+  (about a minute, macOS and Linux; its parts run side by side). If that fails on this machine, fix that first.
 
 ## Phase 1: discovery (do not skip, do not shortcut)
 Run the interview in `references/01-discovery-brainstorm.md`. The checklist there lists the **mandatory information**: if any
 mandatory item is missing, the factory cannot be run safely (examples: where and how releases are deployed, who holds the
-accounts and credentials, the machines available, the agent subscriptions and spend limits, the legal/regulatory constraints,
+accounts and credentials, the machine it runs on (one is enough), the agent subscriptions and spend limits, the legal/regulatory constraints,
 the acceptance owner, the alert channel). Collect them in one structured session, write `factory-brief.md` from
 `templates/brief/factory-brief.md`, and stop for the human only on what the list marks as theirs to provide.
 
@@ -73,7 +81,8 @@ never copy source code, assets or text.
 
 ## Phase 3-4: foundations and the walking skeleton
 Stack adapter (`factory.conf`): the gate, the critical run, stack up/down, deploy and post-release checks.
-`references/11-adapting-to-stack.md` has the contract and worked examples. The first slice is built with the full lifecycle
+`references/11-adapting-to-stack.md` has the contract, what each kind of product needs (web, mobile, desktop, service, library)
+and worked examples. The first slice is built with the full lifecycle
 (flow -> review -> plan -> review -> tests first -> build -> verify -> deliver -> release -> smoke check) so every adapter
 command and every gate has been exercised by a real story before lanes multiply the cost of a mistake.
 
@@ -91,4 +100,6 @@ If it is new: fix the cause, add a guard (script, check or prompt line), add a c
 ## Files
 - `scripts/` orchestration and tools (portable bash 3.2+/python3 stdlib; macOS and Linux). `scripts/factory help`.
 - `templates/` factory.conf, prompts, document templates, CI workflow and deploy guard, agent permission settings, brief.
+- `references/10-multi-machine.md` OPTIONAL: when a further machine pays off, and the one standard way to add it.
+- `references/14-agent-compatibility.md` installing the skill and running headless with each coding agent.
 - `references/` the knowledge. `examples/` a worked walkthrough.

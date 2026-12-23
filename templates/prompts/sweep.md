@@ -9,4 +9,5 @@ yet built, in dependency order. Code repository: {{REPO}}. Stories: `grep -n '^#
    in the commit message.
 3. Map every story to its id in trace comments and in a commit line `Stories: <id>, <id>, ...` so progress can be counted.
 If no story of this epic is buildable any more, change nothing and finish with `RESULT: BLOCKED deps <what is missing>`.
-Then follow the build steps of build-story.md (worktree `{{STORY}}`, tests first, gate, rebase, commit, RESULT line).
+Your current folder is this batch's own git worktree (branch {{BRANCH}}); work only here. Then follow the build steps of
+build-story.md (tests first, gate, rebase, commit, RESULT line).

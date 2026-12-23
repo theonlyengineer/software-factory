@@ -16,9 +16,9 @@ deploy guard, least-privilege agents, and the health loop.
 | Flow + TIP docs | none: story AC are the spec | none: story AC + a short note in the commit | flow + TIP per story, reviewed | flow + TIP, reviewed, change requests |
 | Tests first by another session | no (same run writes tests first) | no | yes | yes |
 | Code review | the critical run + gate | + a review run per slice | per story | per story + protected-area reviewer |
-| Lanes | 1 | 1-2 | per capacity | per capacity, several machines |
+| Lanes | 1 | 1-2 | per capacity | per capacity |
 | Critical set | the whole e2e suite (small) | tagged subset | tagged subset | tagged subset + scheduled matrix |
-| Verifier | local | local | local or remote | remote |
+| Machines | one | one | one | one; more only when measured (`10-multi-machine.md`) |
 | Release | automatic after the pass | automatic | automatic (or owner-approved) | owner policy |
 
 ## Signals to move up a tier

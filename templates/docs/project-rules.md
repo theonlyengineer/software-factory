@@ -1,4 +1,4 @@
-# <Project> - rules for every agent (this is the repository's CLAUDE.md / AGENTS.md; keep it short and enforced by tools)
+# <Project> - rules for every agent (this is the repository's AGENTS.md; keep it short and enforced by tools)
 
 ## The plan
 The plan lives at <path>; it is read-only from this repository. A story `<ID>` is the section `### <ID> · ...` of

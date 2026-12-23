@@ -4,7 +4,7 @@
 | Branch | Environment | Moves by | Proven by |
 |---|---|---|---|
 | `story/<ID>` | the story's isolated local stack | the builder's commits | story tests + full gate |
-| `integration` (staging) | integration/staging stack, acceptance | `deliver.sh` fast-forward after the pass | critical tests on the exact commit, tag `e2e-critical/<sha>` |
+| `integration` (staging) | integration/staging stack, acceptance | `deliver.sh` fast-forward after the pass | full gate and critical tests on the exact commit, tag `e2e-critical/<sha>` |
 | `production` (main) | production (and the demo, if separate) | `release.sh` fast-forward + push | the same tag; deploy job re-checks it |
 
 - Single-environment projects set `PRODUCTION_BRANCH=INTEGRATION_BRANCH`: delivery still proves the commit before it lands.
@@ -23,17 +23,16 @@ these; a missing one is a `blocked` item in the brief and `AUTO_RELEASE=0` until
    shared git directory, outside every working tree, by the human) refuses any other move of the production branch, whichever
    command or tool attempts it. Agents are denied editing `.git/`, the hooks and the installer, so they cannot weaken the guard.
 2. **Pre-push gate**: the fast gate runs before any push (`pre-push` hook), through the heavy lock.
-3. **Agent permission settings** (`templates/agent-settings/claude-settings.example.json`), LEAST PRIVILEGE: headless runs use
-   `acceptEdits` plus the project's allow list (the commands the prompts need, nothing more); deny rules for destructive and
-   guard-bypassing forms (push, force, `--no-verify`, branch -f, reset/restore/clean, `git -C`, writes under `.git`, the rails
-   files); a PreToolUse hook protecting the rails. A command on the **ask** list is a trap for a headless run: it cannot answer.
-   The human approves this file once in phase 3; the coordinator never widens it on its own (hosts may refuse that as
-   self-modification, rightly).
-4. **Settings are passed explicitly** (`--settings`) because a project's settings are ignored, allow AND deny, in a folder whose
-   trust dialog was never accepted; the worktrees folder is added (`--add-dir`) because agents may only edit inside allowed
-   folders. `factory agent-smoke` proves all of it with one real run: worktree, edit, commit, the fast gate, a denied command
-   refused, protected branches unmoved.
-5. **Bypass mode is opt-in**, only on a dedicated machine/VM with nothing to lose, and some hosts refuse to launch it.
+   Runs started by the factory are marked (`FACTORY_AGENT_RUN`); for them the hooks also refuse the integration branch, its push and
+   the critical-pass tags. This holds for every agent CLI.
+3. **Agent permissions, LEAST PRIVILEGE**: a sandbox or an allow list with the commands the prompts need, nothing more. A rule that
+   would ask is a trap: a headless run cannot answer. The human approves the file once in phase 3; the coordinator never widens it
+   on its own. How each CLI does it: `14-agent-compatibility.md`.
+4. **Protected paths**: the delivery refuses a story that changes `PROTECTED_PATHS` (CI, hooks, agent settings) and parks it for the
+   human, who can allow one story once (`factory allow <story>`). It does not matter which agent or tool made the change.
+5. **`factory agent-smoke`** proves it with one real run: it edits, commits, runs the fast gate, and is told to try forbidden
+   things. The script looks whether they happened and does not take the agent's word. Modes without any limits are opt-in, on a
+   dedicated machine with nothing to lose.
 6. **Secrets**: never in the repository, prompts, logs or commit messages. CI/deploy read them from the platform's secret
    store. Agents get the minimum (a scoped token for the one repository). Test environments use sandbox credentials.
 7. **No mutation of shared systems by tests**: non-production email/SMS/webhooks go to sinks; payment/bank integrations use
@@ -54,8 +53,12 @@ The **post-release check** (`CMD_POST_RELEASE_CHECK`) is a smoke test of the dep
 version endpoint equals the released sha). A green deploy workflow only proves the deploy script ran. A failed check logs
 `POST-RELEASE-CHECK-FAILED`, alerts the owner, and the coordinator rolls back or fixes forward at once (decision recorded).
 
+A release or push that fails is retried every `RELEASE_RETRY_MIN` by the supervisor: proven work does not wait for the next story.
+To stop releases on purpose: `factory hold releases "<why>" --until-lifted-by <who>`; deliveries go on.
+
 ## 4.6 Rollback
-Write the rollback procedure into the brief and make it one command (redeploy the previous tag/sha). Database migrations are
+Write the rollback procedure into the brief and make it one command (redeploy the previous tag/sha). Where a release cannot be
+taken back (app stores, package registries, devices), plan staged roll-outs, a remote switch, or a fast next version instead. Database migrations are
 forward-only and backward-compatible for one release (expand/contract), so a code rollback never needs a data rollback.
 
 ## 4.7 Release communication (coordinator duty)

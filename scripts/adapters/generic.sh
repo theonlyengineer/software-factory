@@ -1,7 +1,8 @@
-# Adapter for any agent that reads the prompt on stdin and prints its final message (ending with the RESULT line) on
-# stdout. Set AGENT_CMD in factory.conf, for example AGENT_CMD="my-agent --headless".
-agent_exec() {
-  local prompt=$1 cwd=$2 out=$3 err=$4 effort=$5
-  [ -n "${AGENT_CMD:-}" ] || { echo "AGENT_CMD is not set" > "$err"; : > "$out"; return 0; }
-  (cd "$cwd" && sh -c "$AGENT_CMD" < "$prompt" > "$out" 2> "$err")
+# Any other agent: AGENT_CMD (a shell command in factory.conf) reads the prompt on stdin and prints its final message, which
+# ends with the RESULT line. It finds AGENT_MODEL, AGENT_RUN_EFFORT and FACTORY_WORKTREE in its environment.
+agent_command() {
+  [ -n "${AGENT_CMD:-}" ] || { echo "adapter: AGENT_CMD is not set" >&2; return 1; }
+  export AGENT_MODEL AGENT_RUN_EFFORT="$3"
+  AGENT_ARGV=(sh -c "$AGENT_CMD")
+  AGENT_STDIN=$1
 }

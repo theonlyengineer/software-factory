@@ -9,17 +9,21 @@ REPO=/absolute/path/to/the/main/checkout        # set by `factory init`
 INTEGRATION_BRANCH=staging                      # stories merge here, only after the critical tests passed on that exact commit
 PRODUCTION_BRANCH=main                          # set equal to INTEGRATION_BRANCH if there is a single environment
 REMOTE=origin
-PLAN_DIR=                                       # e.g. $REPO/plan : makes unknown story ids fail fast and enables plan checks
+PLAN_DIR=                                       # e.g. $REPO/plan (write $REPO, not the path: other machines share this file): makes unknown story ids fail fast and enables plan checks
 AUTO_RELEASE=1                                  # 0 = deliveries stop at the integration branch and a human releases
 
 # ---- agent
-AGENT_ADAPTER=claude                            # claude | codex | generic (then set AGENT_CMD)
+AGENT_ADAPTER=                                  # antigravity | claude | codex | opencode | generic (then set AGENT_CMD) | your own
 AGENT_MODEL=                                    # empty = the CLI default; pick a cheaper model for routine stories if you wish
 AGENT_EFFORT=medium
 AGENT_FIX_EFFORT=medium
-CLAUDE_PERMISSION_MODE=acceptEdits               # least privilege; the project's .claude/settings.json allow list governs commands
+AGENT_EXTRA_FLAGS=                              # more CLI arguments; quote inside: AGENT_EXTRA_FLAGS="--flag 'one value'"
+AGENT_NETWORK=0                                 # 1 = a sandboxed agent may use the network and listen on localhost
+AGENT_WRITABLE_DIRS=                            # more folders a sandboxed agent may write (package caches), separated by ':'
+AGENT_RUN_LIMIT_MIN=900                         # running time after which a run is ended (waiting for the heavy lock counts)
 COMMIT_TRAILERS=                                # appended to every commit the agents make, \n separated
-DAILY_BUDGET_USD=0                              # 0 = no cap
+DAILY_BUDGET_USD=0                              # 0 = no cap; works only with agents that report their cost
+DAILY_RUN_CAP=0                                 # 0 = no cap; agent runs per day, for the others
 NOTIFY_CMD='$FACTORY_BIN/notify.sh'             # backends by environment: NOTIFY_NTFY_TOPIC, NOTIFY_SLACK_WEBHOOK, NOTIFY_WEBHOOK, NOTIFY_MACOS=1
 
 # ---- stack (examples; see references/11-adapting-to-stack.md for Rust, Node, Python, Go, Rails, mobile)
@@ -29,7 +33,8 @@ CMD_STACK_UP=
 CMD_STACK_DOWN=                                 # must WIPE the stack's data (volumes), not just stop it
 CMD_STACK_RESET=                                # wipe + start: a fresh database for the critical run
 CMD_GATE_FAST=                                  # format, lint, unit tests of what changed, plan/trace checks
-CMD_GATE_FULL=                                  # everything except the end-to-end suite
+CMD_GATE_FULL=                                  # everything except the end-to-end suite; the delivery runs it on the rebased commit
+DELIVERY_GATE=1                                 # 0 = trust the builder's word for the full gate (faster, weaker)
 CMD_E2E_TARGETED=                               # a few specs, for fix runs
 CMD_E2E_CRITICAL=                               # runs the critical tests of the commit in $1 with NO retries, writes the verdict
 E2E_VERDICT_FILE=e2e/critical-result.json       # relative to the verification worktree; see scripts/verdict-from-*.py
@@ -41,8 +46,10 @@ CMD_STORY_EXISTS=
 CMD_AGENT_AUTH_CHECK=
 CMD_CACHE_TRIM=                                 # safe-while-building trim of build caches (the janitor runs it when disk is low)
 
-# ---- verification (single machine by default)
-VERIFY_MODE=local                               # remote = a verifier machine runs the critical tests (references/10-multi-machine.md)
+# ---- one machine does everything. More machines are optional: `factory machine join` (references/10-multi-machine.md)
+VERIFY_MODE=local                               # remote = a verifier machine that joined runs the critical tests
+VERIFY_FALLBACK=1                               # 0 = never test here when the verifier is silent (it alone can run the tests)
+CMD_MACHINE_CHECK=                              # exit 0 if a machine has this project's SDKs, images and secrets; run when one joins
 
 # ---- machine protection (defaults are the values that worked; tune after measuring)
 HEAVY_LOCK=/tmp/software-factory-heavy.lock     # share it between every project on this machine
@@ -54,5 +61,8 @@ RELEASE_STALL_MIN=180
 DISK_PATH=/
 DISK_LOW_GB=40
 DISK_CRITICAL_GB=10
-PING_HOSTS="api.anthropic.com github.com"
+START_MIN_MEM_GB=1                              # no new agent run below this much free memory
+MAX_AGENT_RUNS=0                                # agent runs at once, all lanes together (0 = one per lane)
+# PING_HOSTS="api.example.com github.com"       # hosts `factory doctor` resolves; default: your agent's API and github.com
+# PROTECTED_PATHS=".github/workflows/ ..."      # path prefixes a story may not change; the default covers CI, hooks and agent settings
 PROTECT_PATHS_NOTE="Never edit the git hooks, the agent settings, the CI workflow or anything under .git/."

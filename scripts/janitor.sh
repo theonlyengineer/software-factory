@@ -41,6 +41,7 @@ sweep_worktrees() {
     n=$(basename "$d"); case "$n" in verify-*|"*") continue ;; esac
     [ -e "$d/.git" ] || continue
     br=$(git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null); case "$br" in "${STORY_BRANCH_PREFIX}"*) ;; *) continue ;; esac
+    pid_file_alive "$STATE_DIR/.run.$n" && continue; [ -f "$STATE_DIR/.built.$n" ] && continue      # a driver owns it, or it waits for its delivery
     pid_running build "$n" && continue; pid_running fix "$n" && continue; pid_running deliver "$n" && continue
     [ -z "$(git -C "$d" status --porcelain 2>/dev/null)" ] || continue
     git -C "$REPO" merge-base --is-ancestor "$br" "$INTEGRATION_BRANCH" 2>/dev/null || continue
@@ -70,7 +71,7 @@ round() {
 }
 if [ "${1:-}" = "--once" ]; then round; exit 0; fi
 # single instance: two copies would double every action (seen when two coordinator sessions both "restarted" it)
-other=$(pid_of lane janitor); if pid_alive "$other" && [ "$other" != "$$" ]; then echo "janitor already running (pid $other)"; exit 0; fi
-pid_register lane janitor
-trap 'pid_unregister lane janitor' EXIT
+daemon_single janitor
+trap 'daemon_end janitor' EXIT
+trap 'exit 143' TERM INT HUP
 while :; do round; sleep 120; done

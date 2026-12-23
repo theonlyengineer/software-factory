@@ -11,11 +11,13 @@
 #   FACTORY_HEAVY_PRIORITY=1  deliveries and releases: go before every ordinary waiter, so a release is never stuck
 #                             behind a story's long gate. A priority waiter leaves a marker named after its pid.
 #
-# A holder that died is taken over; a lock directory created and never filled is taken over after a minute. The lock
-# records `pid` and `what` so the supervisor can see who holds it and for how long.
+# The lock records `pid`, `start`, `since` (when it was taken) and `what`, so the supervisor can see who holds it and for how
+# long. A holder that is certainly gone is taken over (lib/proc.sh). If the lock cannot be created at all (a sandbox that
+# does not allow its folder), heavy fails at once with exit 75 instead of waiting for ever.
 set -u
 [ $# -gt 0 ] || { echo "usage: heavy <command...>" >&2; exit 2; }
 if [ -n "${FACTORY_HEAVY_HELD:-}" ]; then exec "$@"; fi
+. "$(dirname "${BASH_SOURCE[0]}")/lib/proc.sh"
 LOCK=${HEAVY_LOCK:-/tmp/software-factory-heavy.lock}
 PRIO="$LOCK.prio.$$"
 if [ -n "${FACTORY_HEAVY_PRIORITY:-}" ]; then : > "$PRIO"; trap 'rm -f "$PRIO"' EXIT; fi
@@ -24,23 +26,24 @@ other_priority_waiting() {
   for f in "$LOCK".prio.*; do
     [ -e "$f" ] || continue
     [ "$f" = "$PRIO" ] && continue
-    if kill -0 "${f##*.}" 2>/dev/null; then return 0; else rm -f "$f"; fi
+    if pid_alive "${f##*.}"; then return 0; else rm -f "$f"; fi
   done
   return 1
 }
 waited=0
-while { [ -z "${FACTORY_HEAVY_PRIORITY:-}" ] && other_priority_waiting; } || ! mkdir "$LOCK" 2>/dev/null; do
-  holder=$(cat "$LOCK/pid" 2>/dev/null || true)
-  if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then rm -rf "$LOCK"; continue; fi
-  if [ -z "$holder" ] && [ -d "$LOCK" ] && [ -z "$(find "$LOCK" -mmin -1 2>/dev/null)" ]; then rm -rf "$LOCK"; continue; fi
-  if [ $((waited % 60)) -eq 0 ]; then
-    echo "heavy: waiting for the machine (held by pid ${holder:-?}: $(cat "$LOCK/what" 2>/dev/null)); waited ${waited}s" >&2
+while :; do
+  if [ -n "${FACTORY_HEAVY_PRIORITY:-}" ] || ! other_priority_waiting; then
+    r=0; lock_try "$LOCK" || r=$?
+    [ $r = 0 ] && break
+    [ $r = 2 ] && { echo "heavy: cannot create $LOCK: its folder is not writable for this process (sandbox? see AGENT_WRITABLE_DIRS)" >&2; exit 75; }
   fi
-  sleep 5; waited=$((waited + 5))
+  if [ -d "$LOCK" ] && lock_stale "$LOCK"; then lock_reap "$LOCK"; [ -d "$LOCK" ] || continue; fi
+  if [ $((waited % 60)) -eq 0 ]; then
+    echo "heavy: waiting for the machine (held by pid $(lock_owner "$LOCK"): $(cat "$LOCK/what" 2>/dev/null)); waited ${waited}s" >&2
+  fi
+  sleep "${LOCK_POLL:-5}"; waited=$((waited + ${LOCK_POLL:-5}))
 done
-echo $$ > "$LOCK/pid"
 echo "$* ($(pwd))" > "$LOCK/what"
-date +%s > "$LOCK/since"
-trap 'rm -rf "$LOCK"; rm -f "$PRIO"' EXIT
+trap 'lock_release "$LOCK"; rm -f "$PRIO"' EXIT
 trap 'exit 143' TERM INT HUP
 FACTORY_HEAVY_HELD=1 "$@"

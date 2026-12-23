@@ -16,7 +16,7 @@ once. Humans decide scope, money, accounts and acceptance. Everything else is do
 | Reviewer | headless run, fresh context | independent review with a checklist; fixes what is fixable and reports the rest | approve (the coordinator does, after reading the report) |
 | Builder | headless run | implements one story in its worktree; leaves a commit | merge, push the integration/production branch |
 | Fixer | headless run | resolves a rebase conflict or a failing critical test in the story's worktree | weaken a test |
-| Verifier | script (a machine) | runs the critical tests on one exact commit, records the pass | change code |
+| Verifier | script | runs the critical tests on one exact commit, records the pass | change code |
 | Supervisor / janitor | daemons | schedule, park, re-deliver, watchdog, clean | decide product questions |
 
 ## Data flow

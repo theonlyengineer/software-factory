@@ -2,7 +2,7 @@
 Status: <draft | READY (date, by whom)>        Readiness gate: <all M items got or waived>
 
 ## 0. One-page summary (read back to the owner)
-Vision: ... | Users: ... | Scope rule: ... | First slice: ... | Environments: ... | Machines: ... | Agent budget: ... | Alerts: ...
+Vision: ... | Users: ... | Scope rule: ... | First slice: ... | Environments: ... | Machine: ... | Agent budget: ... | Alerts: ...
 
 ## 1. Product and scope                              (got / waived / blocked-by)
 - Vision / personas / problem:
@@ -44,7 +44,8 @@ Vision: ... | Users: ... | Scope rule: ... | First slice: ... | Environments: ..
 - Monthly infrastructure cost ceiling:
 
 ## 5. The factory
-- Machines (count, OS, CPU, RAM, disk, network, admin, SSH access):
+- Machine (one is enough: OS, CPU, RAM, disk, admin, may it stay on):
+- Further machines, only if offered (optional):
 - Agent CLIs and accounts, subscription/API, concurrency, usage limits, renewal owner:
 - Daily budget cap and alert threshold:
 - Model/effort policy (author / routine build / fix / review):

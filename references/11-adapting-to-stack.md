@@ -16,11 +16,11 @@ The scripts know nothing about languages, frameworks or hosting. Everything stac
 |---|---|---|
 | `CMD_STACK_UP` | start this worktree's isolated stack (db, services, web) and wait until healthy | cannot test |
 | `CMD_STACK_DOWN` | stop it AND wipe its data. **Test that the wipe really happens** (a wrapper once ignored the flag) | leaks volumes, pollutes later runs |
-| `CMD_STACK_RESET` | wipe + start; used before the critical run | "the stack did not start" (exit 2) |
+| `CMD_STACK_RESET` | wipe + start; used before the critical run | "could not verify": the same commit is tried again, no fix run is paid for |
 | `CMD_GATE_FAST` | seconds-to-minutes: format, lint, typecheck, unit tests of what changed, plan/trace/migration checks | blocks push |
-| `CMD_GATE_FULL` | all non-end-to-end checks: every unit/db/api/component test, generated-file freshness, build, scans, coverage ratchet | blocks delivery |
+| `CMD_GATE_FULL` | all non-end-to-end checks: every unit/db/api/component test, generated-file freshness, build, scans, coverage ratchet. The delivery runs it itself on the rebased commit (`DELIVERY_GATE=1`) | a fix run |
 | `CMD_E2E_TARGETED` | run a few specs; args appended | optional, for fix runs |
-| `CMD_E2E_CRITICAL` | run the critical set of the commit in `$1`, **zero retries**, write the verdict to `E2E_VERDICT_FILE` (JSON: commit, ok, passed, failed, retries, reasons) | blocks delivery |
+| `CMD_E2E_CRITICAL` | run the critical set of the commit in `$1`, **zero retries**, write the verdict to `E2E_VERDICT_FILE` (JSON: commit, ok, passed, failed, retries, reasons) | a fix run |
 | `CMD_DEMO_REFRESH` | in the MAIN checkout: rebuild the demo from the integration branch | non-fatal |
 | `CMD_POST_RELEASE_CHECK` | smoke test of production; exit 0 = healthy; version endpoint equals the released sha | alerts, release marked suspect |
 | `CMD_DEPLOY_STATUS` | print the last deploy's state; exit 0 = healthy | health WARN/FAIL |
@@ -28,7 +28,39 @@ The scripts know nothing about languages, frameworks or hosting. Everything stac
 | `CMD_CACHE_TRIM` | trim build caches; **must be safe while builds run** | disk fills |
 
 Make the project's own wrapper (a `./run`, `make`, `just` or `./dev` script) the single entry point, and have `factory.conf` call
-it. Everything runs in containers or a pinned toolchain; the host needs only git and the container engine.
+it. Pin the toolchain: a container where the platform allows it, a version file and a lock file where it does not (mobile and
+desktop builds need the platform's own SDK on the host).
+
+## What each kind of product needs
+"Stack" means whatever a test run needs of its own: a database, a server, a simulator, a temporary home folder. The rules are the
+same for all: one per run, named and numbered by the factory, fresh for the critical run, wiped afterwards.
+
+| Product | The stack of one run | The critical set drives | Production means | Post-release check |
+|---|---|---|---|---|
+| **Web app** | services, database, ports | the real pages in a real browser, each promised width and language | the deployed site | version endpoint equals the commit, one read, one write |
+| **Service / API** | the same without pages | the public interface over the network | the deployed service | the same |
+| **Mobile app** | one simulator or emulator per run, plus its test backend | the installed app: launch, sign-in, core flow, offline and resume | an internal or beta track; the store itself is the owner's step | the build with this version is available on the track and starts |
+| **Desktop app** | a clean user profile or VM snapshot | the packaged, installed app, including upgrade from the last version | the signed package on the download or update channel | the update channel offers this version; the package installs |
+| **Command-line tool** | a temporary home and working folder | the built binary: exit codes, output, errors | the package registry or release page | install by the documented command, run `--version` |
+| **Library / SDK** | a small consumer project | the published interface from the consumer's side, each supported runtime | the package registry | the consumer project installs and builds with the new version |
+| **Data / batch job** | a small fixed dataset, its own schema | input to output with values computed by hand; run twice gives the same | the scheduler | one run on real input, checked by counts and totals |
+| **Embedded / hardware** | an emulator; hardware in the scheduled matrix | the image on the emulator | a signed image offered to a first group | devices of the first group report the version |
+
+**Mobile and other device builds, in detail**
+- Create the device in `CMD_STACK_RESET` under the name `$FACTORY_STACK_NAME`, boot it, wait until it is ready; delete it in
+  `CMD_STACK_DOWN`. Never use "the booted device": two runs would share it. Take emulator ports from `FACTORY_PORT_BASE`.
+- One simulator with its build is a heavy job. Measure it, set `STACK_MEM_GB`, and expect one or two lanes on a laptop. Give each
+  worktree its own build-output folder; share only read-only package caches.
+- Building for a platform can need a machine of that platform. The simplest factory runs entirely on such a machine; only when it cannot,
+  add one as a verifier (`10-multi-machine.md`).
+- Signing keys and store credentials stay in the CI or the owner's hands; gates use debug signing. A store review cannot be
+  rolled back quickly: use staged roll-outs and a remote switch for risky features. `AUTO_RELEASE=1` should reach an internal
+  track at most.
+- Physical devices, more OS versions and more screen sizes belong in the scheduled matrix, not in the critical set.
+
+**One product, several platforms**: one plan. A story names the platforms it covers; the critical command runs the set of each
+platform the commit touches (a shared core touches all) and merges them into ONE verdict. If platforms release separately, give
+each its own factory (`.factory`, branches, production) and one shared `HEAVY_LOCK`.
 
 ## Verdict producers (`scripts/verdict-from-*.py`)
 - Playwright: `npx playwright test --grep @critical --retries=0 --reporter=json > report.json; verdict-from-playwright.py report.json "$1" verdict.json`
@@ -59,14 +91,28 @@ shared by story worktrees (cold compiles are slow) and trim it with `CMD_CACHE_T
 day) because it grows without bound.
 **Go**: `golangci-lint run && go test ./... -race`; E2E with the project's integration binary; JUnit via `gotestsum`.
 **Rails/Django**: gate = linters + test suite; stack = compose with the app, database and a headless browser; seed script.
-**Mobile**: gate on the shared logic and web layer; device/emulator suites run in the scheduled matrix on machines that have
-them; the critical set uses the web/emulator layer. Store releases are owner/vendor-gated: `AUTO_RELEASE=0` for those targets.
+**Android (Gradle)**, one emulator per run:
+```
+CMD_STACK_RESET='./run emulator-delete "$FACTORY_STACK_NAME"; ./run emulator-create-and-boot "$FACTORY_STACK_NAME" "$FACTORY_PORT_BASE"'
+CMD_STACK_DOWN='./run emulator-delete "$FACTORY_STACK_NAME"'
+CMD_GATE_FULL='./gradlew lint testDebugUnitTest assembleDebug'
+CMD_E2E_CRITICAL='./run connected-tests critical "$FACTORY_STACK_NAME" report.xml; python3 -I "$FACTORY_BIN"/verdict-from-junit.py report.xml "$1" critical-result.json'
+```
+**Apple platforms (Xcode)**, one simulator per run: `xcrun simctl create "$FACTORY_STACK_NAME" ...` and `simctl delete`; the gate builds
+and runs the unit tests; the critical command runs the UI test plan against that simulator with its own `-derivedDataPath`, and
+converts the result to JUnit XML for `verdict-from-junit.py`.
+**Cross-platform UI toolkits**: unit and component tests in the gate; the critical set runs the same flows on one simulator and one
+emulator, one after the other, and writes one verdict.
+**Desktop app**: the critical command builds the package, installs it into a clean profile, drives it, uninstalls it.
+**Command-line tool / library**: `STACK_ENGINE=none`; the critical command installs the built package into a temporary folder and uses it
+as a user would.
 **Static site / library**: single environment, `PRODUCTION_BRANCH=INTEGRATION_BRANCH`, critical set = build + link check + a
 smoke render; release = publish step in CI behind the same tag guard.
 
-## Rails and settings for the agent (see `templates/agent-settings/`)
-Allow the commands the prompts use; deny destructive and guard-bypassing forms; PreToolUse hook protecting hooks/settings/
-workflows/migrations already merged; no command the prompts rely on may be on the ask list.
+## Rails and settings for the agent
+See `14-agent-compatibility.md` and `templates/agent-settings/`. Allow the commands the prompts use, deny destructive and
+guard-bypassing forms, and put nothing the prompts rely on where it would need an answer. List what no story may change in
+`PROTECTED_PATHS` (CI, hooks, agent settings, signing configuration, already merged migrations).
 
 ## Checklist when adapting
 1. `CMD_STACK_RESET` followed by `CMD_STACK_DOWN` leaves nothing behind (list containers/volumes/ports afterwards).

@@ -1,8 +1,8 @@
 Story {{STORY}} is finished on branch {{BRANCH}} in the worktree {{WORKTREE}}, but delivering it stopped: either
-`{{INTEGRATION_BRANCH}}` moved while it was built (another lane merged first), or the critical end-to-end tests failed on
-the rebased result. The end of `{{MERGE_LOG}}` shows which and why: another story's change can have broken a test of this
+`{{INTEGRATION_BRANCH}}` moved while it was built (another lane merged first), or the full gate or the critical end-to-end tests
+failed on the rebased result, or the tests could not even start. The end of `{{MERGE_LOG}}` shows which and why: another story's change can have broken a test of this
 one, or the other way round. Fix the CAUSE, in the code or in the old test; never weaken a test. Work ONLY in that worktree
-(`cd` there; a `git rebase {{INTEGRATION_BRANCH}}` may be stopped half-way: check `git status`).
+(it is your current folder; a `git rebase {{INTEGRATION_BRANCH}}` may be stopped half-way: check `git status`).
 
 1. Finish the rebase onto `{{INTEGRATION_BRANCH}}`: for every conflict keep BOTH sides' intent. Generated files (API
    snapshots, generated clients, migration numbering, translation files, coverage matrices) are regenerated or merged by

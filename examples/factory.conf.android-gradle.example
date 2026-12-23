@@ -1,0 +1,20 @@
+# Example factory.conf for a mobile app: one emulator per run, an internal test track as "production". ./run is the project's wrapper.
+PROJECT_NAME=fieldnotes
+REPO=/srv/fieldnotes
+INTEGRATION_BRANCH=staging
+PRODUCTION_BRANCH=main        # the CI publishes this branch to the INTERNAL track; the public store release is the owner's step
+PLAN_DIR=/srv/fieldnotes/plan
+AGENT_ADAPTER=codex           # any adapter works
+AGENT_NETWORK=1               # the agent's own tests start a local server and download packages
+AGENT_WRITABLE_DIRS=/srv/cache/gradle
+STACK_ENGINE=none
+STACK_MEM_GB=6                # emulator + build, measured
+CMD_STACK_RESET='./run emulator-delete "$FACTORY_STACK_NAME"; ./run emulator-create-and-boot "$FACTORY_STACK_NAME" "$FACTORY_PORT_BASE"'
+CMD_STACK_DOWN='./run emulator-delete "$FACTORY_STACK_NAME"'
+CMD_GATE_FAST='./gradlew lintDebug testDebugUnitTest'
+CMD_GATE_FULL='./gradlew lint test assembleDebug assembleDebugAndroidTest'
+CMD_E2E_CRITICAL='./run connected-tests critical "$FACTORY_STACK_NAME" report.xml; python3 -I "$FACTORY_BIN"/verdict-from-junit.py report.xml "$1" critical-result.json'
+E2E_VERDICT_FILE=critical-result.json
+CMD_E2E_MATRIX='./run device-matrix'                       # more OS versions, sizes and real devices, on a schedule
+CMD_POST_RELEASE_CHECK='./run track-has-version internal "$(git rev-parse --short HEAD)"'
+DAILY_RUN_CAP=60              # this agent reports no cost

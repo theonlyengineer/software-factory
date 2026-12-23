@@ -7,11 +7,11 @@ Format: **Symptom** -> cause -> fix -> guard in this system. Add new entries in 
 -> nothing tested the combined result before it landed -> test the REBASED commit before the integration branch moves and
 record the pass per commit -> `deliver.sh` + `record-critical.sh` + deploy guard.
 
-**A2. Tests shared mutable state.** Two tests used the same calendar-day slot and corrupted each other's measured postings under
+**A2. Tests shared mutable state.** Two tests used the same calendar-day slot and corrupted each other's results under
 parallelism; fails only in full runs -> unique allocation of shared test resources -> a unit test scans the suite for duplicate
 slots; prompts carry the rule; slots widened.
 
-**A3. A test not updated when product behaviour changed.** A UI change (voiding now needs a reason) broke an old flow test in
+**A3. A test not updated when product behaviour changed.** A UI change (an action now asks for a reason) broke an old flow test in
 another story -> the fix run owns repairing the old test (never weakening) -> `fix-run.md`; critical set runs on every delivery.
 
 **A4. The integration branch itself was red.** A dependency advisory and a lint rule failed the full gate for every run ->
@@ -48,7 +48,7 @@ stuck names, always tear down, never rely on `down` succeeding -> `critical-e2e.
 polluted across runs and disks filled -> test the wipe command; the wrapper forwards flags and refuses the destructive flag in
 the live-demo checkout -> adapter contract in 11.
 
-**B5. Stale data from a reused stack** ("242 customers vs 200 expected") -> the critical run always resets the stack; fix runs
+**B5. Stale data from a reused stack** (more records than the test created) -> the critical run always resets the stack; fix runs
 are told how to wipe their own stack with allowed commands.
 
 **B6. Timing flakes that only appear under load** (a default value arriving 5+ seconds after page load) -> readiness waits sized
@@ -67,8 +67,8 @@ rule in the common block; `BLOCKED no-result-line` is retried and counted.
 **C2. A fix run reported BLOCKED "needs approval".** A command it needed was on the permission "ask" list; headless cannot
 answer -> every prompt command is allowed or has an allowed equivalent; audit once -> 04 section 4.3.
 
-**C3. Project permission settings silently ignored** ("Ignoring N permissions.allow entries: workspace has not been trusted") ->
-accept the trust dialog once per machine in the checkout runs start from -> `factory doctor` warns.
+**C3. Project permission settings silently ignored** because the folder was never trusted interactively -> the adapter passes the
+settings file explicitly -> `factory agent-smoke` proves it.
 
 **C4. Network outage/laptop sleep turned finished stories into failures.** Output was an API error; the driver counted failed
 attempts and parked stories -> classify `INFRA` (network, API, usage limit, killed, empty output) and retry without counting;
@@ -151,7 +151,7 @@ same gates and `factory deliver` (the delivery line does not care who wrote the 
 the commit as `$1` and `$FACTORY_COMMIT`; scripts are referenced as `"$FACTORY_BIN/..."` because a fresh verification worktree
 does not contain untracked project files (commit `.factory` or use the exported variable).
 
-**G3. A formatter rewrote guard-rail files** (`.claude/settings.json`, workflows, rules file) in a story worktree, which is a
+**G3. A formatter rewrote guard-rail files** (agent settings, workflows, rules file) in a story worktree, which is a
 rails edit. -> the formatter's ignore list names every guard-rail and generated file from day one; `./run fmt` is never run
 blindly in a story that must not touch them.
 
@@ -171,15 +171,17 @@ all three -> build the inventory from the RAW evidence (markup, DOM, screenshots
 plan review is mandatory, run as a headless reviewer (`templates/prompts/review-plan.md`) and applied by a different author run
 (`plan-fix.md`) that verifies each finding against the raw evidence.
 
-**G8. Headless runs in a new project had no permissions at all, and no deny list.** Claude Code ignores a project's
-`.claude/settings.json` (allow AND deny) until the trust dialog is accepted interactively. -> the adapter passes the settings
-explicitly (`--settings`), so allow/deny rules and hooks apply anyway; `factory agent-smoke` proves it with a deny test.
+**G8. Headless runs in a new project had no permissions at all, and no deny list.** One CLI ignored
+the project's allow rules until the folder was trusted interactively. -> the adapter passes the settings explicitly;
+`factory agent-smoke` proves it. (An earlier version of this entry said deny rules were ignored too; the documentation says only
+allow rules are.)
 
 **G9. Agents could not edit files in their own worktree**: the worktrees live beside the repository and the agent may only edit
-inside its start folder -> the adapter adds the worktrees folder (`--add-dir`).
+inside its start folder -> the factory creates the worktree and starts the agent IN it (this also replaced the earlier fix, which
+opened the folder of all worktrees to every run).
 
 **G10. The host refused to launch agents in bypass-permissions mode and refused edits that broaden the agent's own allow list.**
--> least privilege is the default (`acceptEdits` + an allow list that the human approves in phase 3); the allow list is written
+-> least privilege is the default (edits plus an allow list that the human approves in phase 3); the allow list is written
 once, by the human or with explicit approval, never widened by the coordinator on its own.
 
 **G11. Two worktrees corrupted a shared dependency volume** (`npm ci` deletes node_modules first; two installs at once collide)
@@ -211,3 +213,81 @@ the check compares the served version with the released commit. Keep that check 
 **G18. Two supervisors and two janitors ran at once** (two coordinator sessions each "restarted" a daemon they thought was
 dead), doubling pauses, re-deliveries and cleanups -> every daemon refuses to start while its registered pid is alive; exactly
 ONE coordinator session runs the health loop for a factory (a forked or second session must not schedule its own).
+
+## H. Found by comparing with long-running factories (months, several lanes, several agents)
+Each was reproduced or read in the code, fixed, and is checked by `selftest.sh` where a machine can check it.
+
+**H1. One dirty file in the verification checkout stopped every later delivery.** A test rewrote a tracked file; the next runs refused
+to start -> each looked like a failing story and bought fix runs -> the slot is reset before use, or made anew -> `critical-e2e.sh`.
+
+**H2. "Could not test" was treated as "test failed".** A stack that did not start triggered paid fix runs on healthy code -> its own
+exit code, the same commit again, a cap, then ONE fix run (a code fault can also stop a stack from starting) -> `deliver.sh`,
+`drive.sh`, `verifier-daemon.sh`.
+
+**H3. An untested commit could be merged.** The tests proved a commit id, the merge took the branch, which had moved -> merge the id;
+keep late commits and report them -> `deliver.sh`.
+
+**H4. The builder's word was the only proof of the full gate**, and a bad gate was found after the merge, by everybody -> the
+delivery runs the gate on the rebased commit, before the merge (`DELIVERY_GATE`).
+
+**H5. "DONE" without a commit, or with files left uncommitted**, was delivered as if complete -> git decides, not the message
+-> `story_unfinished` in `lib/common.sh`; the next try is told what was missing.
+
+**H6. A wrong CLI flag looked like an outage** and was retried for hours; an expired login failed every story in the queue one by
+one; a usage limit longer than the retry window did the same -> `CONFIG`, `AUTH`, `LIMIT`: all lanes wait together, one probes ->
+`parse-result.py`, `drive.sh`.
+
+**H7. A story about rate limits was taken for a rate limit**, because error words were searched in the agent's normal answer -> only
+error fields, stderr of failed runs and short messages that start like an error are searched.
+
+**H8. A sandboxed agent could steal a running delivery's lock.** `kill -0` answered "not permitted", which was read as "dead" ->
+"cannot tell" is alive; a lock that cannot be made is an error, not an endless wait -> `lib/proc.sh`, `heavy`.
+
+**H9. Two waiters both removed a dead owner's lock**, the second one the first one's new lock -> one reaper at a time, checking again
+inside; an owner releases only its own lock. **A reused pid** kept a dead daemon "running" -> pid plus start time.
+
+**H10. A heavy job was killed seconds after it started**, because its time in the queue was counted -> time from when the lock was taken.
+
+**H11. A paused run could not be ended**: a stopped process does not act on TERM -> TERM, then CONT, then KILL -> `end_tree`.
+
+**H12. A hung build held its lane for ever**; only fix runs had a limit -> `AGENT_RUN_LIMIT_MIN` of running time (paused time and sleep
+do not count), and what a run leaves behind (servers, browsers, simulators) is ended with it -> `run-limited.py`.
+
+**H13. A release that failed was never tried again** until the next story, because the local production branch had already moved ->
+the supervisor compares with the REMOTE branch and catches up -> `supervisor.sh`.
+
+**H14. A re-delivered story was parked at once** by the clock of its first try; the stall watchdog reset the retry limits every
+round -> a new clock per try; at most one stall action per window.
+
+**H15. A hold outlived its reason** and a factory stood still for days while its status looked normal -> a hold needs a reason and an
+end or a name, and is the first line of every health report -> `factory hold`.
+
+**H16. Two lanes waiting for missing stories kept each other waiting**, and paid for a new run every minute to ask again -> a waiting
+lane does not count as active; ask again only when the integration branch has moved -> `drive.sh`.
+
+**H17. A script edited while it ran** executed half of the old and half of the new text -> replace files, never edit in place;
+long scripts are read whole before they start; health names daemons that run old code -> `factory init --update`, `factory restart`.
+
+**H18. Many lanes started in one round** and filled the disk within minutes -> a few per round, and no start without disk and memory
+to spare -> `MAX_LANE_STARTS`, `START_MIN_MEM_GB`.
+
+**H19. One adapter had never been run** and its first flag no longer existed -> each adapter is tested against a fake CLI (command line,
+input, output, errors), and `agent-smoke` once with the real one.
+
+**H20. The heavy lock was not the one that was watched.** A project set its own `HEAVY_LOCK`; `heavy` and the push hook still used the
+default file, so jobs of one project did not wait for each other as configured and the watchdog looked at an empty lock -> exported to
+every program, stored for the hook -> `lib/common.sh`, `install-hooks.sh`.
+
+**H21. The lock's folder contained the repository**, and a sandbox that must write the lock got the whole repository, hooks included.
+Found by the real `agent-smoke`, not by a stub -> refused by the adapter and `factory doctor`.
+
+**H22. An optional machine became a condition.** With remote verification switched on, a verifier that was off stopped every delivery; a
+verifier that shared the configuration waited for itself; two builders that pushed in the same second left one checkout diverged for
+good -> fall back to local tests, `machine.conf`, take the merge back -> `deliver.sh`, `machine.sh`.
+
+### Considered and left out, with the reason
+- **Passing a test when it passes on a rerun**, and **merging after a type check when the branch has moved**: both let unproven commits in.
+- **Testing several stories as one batch**: it needs roll-back logic, and most batches failed as a whole.
+- **Finding processes by name**: it matched the searching shell itself, and once a whole lane.
+- **A backlog that agents refill without a limit**: it grew several times faster than it shrank.
+- **Automatic load balancing between machines**: endless tuning. A cap and a verifier machine go further.

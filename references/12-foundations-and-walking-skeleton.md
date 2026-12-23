@@ -6,7 +6,7 @@ mistake found here costs one story, not a night of parallel runs.
 ## 12.1 Foundations checklist (repository)
 1. **Repository** with the integration and production branches, the plan and research folders, `.factory/` initialised
    (`factory init`), `.factory/state/` ignored.
-2. **Rules file** for the agents (`templates/docs/project-rules.md` as CLAUDE.md/AGENTS.md): the non-negotiable rules, each
+2. **Rules file** for the agents (`templates/docs/project-rules.md` as the repository's `AGENTS.md`): the non-negotiable rules, each
    with its enforcing check; commands table; directory map; how-to recipes. Keep it under ~150 lines; link to standards.
 3. **Project wrapper** (`./run`, `make`, `just`, ...): up/down/reset/test/gate/e2e/generate; containerised or pinned toolchain.
 4. **Gates**: fast (pre-push) and full; plan-check and trace-check wired in; coverage ratchet; secret scan; dependency audit
@@ -16,7 +16,7 @@ mistake found here costs one story, not a night of parallel runs.
    coverage-matrix check.
 6. **i18n and RTL scaffolding** if the product is multilingual: key lint, completeness check, logical CSS lint, bidi helpers.
 7. **Design system / UI rules**: a handful of components and the rules file; control ids as test ids.
-8. **Hooks and permissions**: `install-hooks.sh` (human), agent settings with deny rules and the rails hook, trust accepted.
+8. **Hooks and permissions**: `install-hooks.sh` (human), agent permissions (`14-agent-compatibility.md`), `factory agent-smoke` READY.
 9. **CI and deploy**: workflow with the deploy guard, deploy script, rollback command, post-release smoke check, environments.
 10. **Seed data**: a realistic shared sample dataset so figures in tests match what the owner sees in the demo.
 11. **Observability**: structured logs without personal data, error tracking, uptime check, version endpoint (the smoke check uses it).
@@ -25,12 +25,13 @@ mistake found here costs one story, not a night of parallel runs.
 
 ## 12.2 Choosing the walking skeleton
 The smallest slice that touches every part of the pipeline for real:
+For a library, tool or app without accounts, take the parts that exist: install, one input, one computed output, one error.
 - authentication and one role check; tenant isolation if multi-tenant
 - ONE write path with data/money integrity (create a record that causes a computed effect)
 - ONE read path summarising it (a list or report whose figure is asserted with a hand-computed value)
 - in every supported language
 - the migration, the API, the screen, the end-to-end test tagged critical
-- deploy to the staging/production environment and a post-release smoke check
+- the real way out: a deployment, an internal app track, a package registry; and a post-release check of what arrived there
 Example shapes: "create an order and see it in the order list and the sales total"; "post a payment and see the balance";
 "submit a form and see the resulting document". Avoid architecture-only stories.
 
