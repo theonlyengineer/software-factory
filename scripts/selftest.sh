@@ -319,6 +319,12 @@ supervise)
   conf "NOTIFY_CMD='\$FACTORY_BIN/notify.sh'"; ( export NOTIFY_FILE="$T/notes" FACTORY_DIR="$F"; bash -c ". '$F/bin/lib/common.sh'; notify 'selftest message'" ); has "notify reaches the configured command" "selftest message" "$T/notes"
   cd "$F/bin" || exit 1; python3 -I ./run-limited.py --minutes 0.3 -- ./factory start --no-keepawake >/dev/null 2>&1 < /dev/null; is "factory start returns at once" $? 0
   # run-limited ends what a command leaves behind, so start the daemons again without it
+  # stories appended while a lane runs: the driver read its queue at the start, so it must not mark the longer file finished
+  story ST-Q-1; story ST-Q-2; git -C "$P" add -A; git -C "$P" commit -q -m queue-stories
+  printf 'echo ST-Q-2 >> "%s/queues/q.txt"\nrm -f "%s/act"\n' "$F" "$T" > "$T/act"; chmod +x "$T/act"
+  echo ST-Q-1 > "$F/queues/q.txt"; drive --lane q ST-Q-1
+  refuse "a story queued while its lane runs is not marked finished" test "$(cat "$F/state/lane-q.done")" = "$(cksum < "$F/queues/q.txt")"
+  sup; wait_for 30 grep -q "^ST-Q-2 DONE" "$LOG"; has "... and the supervisor starts the lane again to build it" "^ST-Q-2 DONE" "$LOG"
   ./factory start --no-keepawake > /dev/null 2>&1 < /dev/null; check "the daemons run" wait_for 10 sh -c "[ -s '$F/state/pids/lane.supervisor' ] && [ -s '$F/state/pids/lane.janitor' ]"
   p1=$(sed -n 1p "$F/state/pids/lane.supervisor"); check "a second supervisor refuses to start" sh -c "./supervisor.sh | grep -q 'already running'"
   echo "# changed" >> "$F/bin/notify.sh"; check "health sees daemons that run old scripts" sh -c "'$F/bin/health.sh' | grep -q 'WARN supervisor still runs'"

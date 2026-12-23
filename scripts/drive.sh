@@ -24,6 +24,9 @@ story=""
 leave() { [ -n "$lane" ] && { pid_unregister lane "$lane"; rm -f "$STATE_DIR/lane-$lane.waiting"; }; [ -n "$story" ] && [ "$(sed -n 1p "$STATE_DIR/.run.$story" 2>/dev/null)" = "$$" ] && rm -f "$STATE_DIR/.run.$story"; return 0; }
 trap leave EXIT
 [ -n "$lane" ] && { pid_register lane "$lane"; rm -f "$STATE_DIR/lane-$lane.done"; }
+# the queue as it was when this driver started: stories appended while it runs are not in "$@", and marking the newer
+# file as finished would drop them
+queued=""; [ -n "$lane" ] && [ -f "$QUEUES/$lane.txt" ] && queued=$(cksum < "$QUEUES/$lane.txt")
 deferred=(); progress=0; waited=0
 DEFER_WAIT_MIN=${DEFER_WAIT_MIN:-240}; DEFER_POLL=${DEFER_POLL:-60}; RETRY_SLEEP=${RETRY_SLEEP:-300}; FIX_SLEEP=${FIX_SLEEP:-120}
 others_active() {  # another lane that is not itself waiting for missing stories, a build run or a delivery is alive
@@ -33,7 +36,7 @@ others_active() {  # another lane that is not itself waiting for missing stories
   [ -n "$(list_runs build)" ] && return 0
   return 1
 }
-lane_finished() { [ -n "$lane" ] || return 0; local q="$QUEUES/$lane.txt"; if [ -f "$q" ]; then cksum < "$q"; fi > "$STATE_DIR/lane-$lane.done"; }
+lane_finished() { [ -n "$lane" ] || return 0; printf '%s\n' "$queued" > "$STATE_DIR/lane-$lane.done"; }
 
 wait_for_stack_engine() {  # up to 15 minutes
   [ "$STACK_ENGINE" = docker ] || return 0

@@ -300,3 +300,8 @@ delivery, and health reports it -> `install-hooks.sh`, `hooks_restore`.
 - Symptom: `selftest.sh` fails "a stale lock: never two owners".
 - Cause: the reaper judged an owner dead that had just released and exited, then removed the next owner's lock.
 - Fix and guard: `lock_reap` removes only if the owner is unchanged after the check; the selftest check covers it.
+
+### Stories queued while a lane runs are never built
+- Symptom: `factory queue` on a busy lane; the lane ends `QUEUE-EMPTY` and the new stories are not started.
+- Cause: the driver marked the queue file as it was at exit as finished, though it had read it at start.
+- Fix and guard: the finished marker records the queue as read at start, so the supervisor starts the lane again.
