@@ -215,6 +215,11 @@ line)
   story ST-B-2 ST-NOT-THERE; story ST-B-3 ST-NOT-THERE; git add -A; git commit -q -m plan; : > "$T/agent-calls"
   ( cd "$F/bin" && ./drive.sh --lane three ST-B-2 > "$T/3.out" 2>&1 ) & a=$!; ( cd "$F/bin" && ./drive.sh --lane four ST-B-3 > "$T/4.out" 2>&1 ) & b=$!; wait $a $b
   is "two lanes that wait for missing stories do not wait for each other" "$(count '^lane STUCK' "$LOG")" 2; check "... nor pay for run after run" test "$(count . "$T/agent-calls")" -le 4
+  story ST-D-1 none; story ST-D-2 ST-D-1; story ST-D-3 ST-D-2; git add -A; git commit -q -m plan
+  printf 'case "$story" in ST-D-[12]) sleep 40 ;; esac\n' > "$T/act"; chmod +x "$T/act"
+  ( cd "$F/bin" && DEFER_WAIT_MIN=1 DEFER_POLL=2 ./drive.sh --lane five ST-D-3 > "$T/5.out" 2>&1 ) & a=$!
+  ( cd "$F/bin" && ./drive.sh --lane six ST-D-1 ST-D-2 > "$T/6.out" 2>&1 ) & b=$!; wait $a $b; rm -f "$T/act"
+  has "a waiting lane outlasts its wait limit while the others keep delivering" "^ST-D-3 RELEASED " "$LOG"
   is "worktrees were removed" "$(ls "$T/proj-wt" | grep -v verify- | tr '\n' ' ')" ""
   is "no stray pid files or markers" "$(ls -A "$F/state/pids" "$F/state" | grep -E '^(build|fix|lane|deliver)\.|^\.(built|fixing|run)' | tr '\n' ' ')" ""
   is "the main checkout is clean, on the integration branch" "$(git status --porcelain --untracked-files=no; git branch --show-current)" staging

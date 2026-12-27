@@ -194,7 +194,7 @@ while :; do
     [ -n "$lane" ] && : > "$STATE_DIR/lane-$lane.waiting"
     while [ "$(git -C "$REPO" rev-parse "$INTEGRATION_BRANCH")" = "$seen" ] && [ $waited -lt $((DEFER_WAIT_MIN * 60)) ] && others_active; do sleep "$DEFER_POLL"; waited=$((waited + DEFER_POLL)); done
     [ -n "$lane" ] && rm -f "$STATE_DIR/lane-$lane.waiting"
-    if [ "$(git -C "$REPO" rev-parse "$INTEGRATION_BRANCH")" != "$seen" ]; then queue=("${deferred[@]}"); deferred=(); continue; fi
+    if [ "$(git -C "$REPO" rev-parse "$INTEGRATION_BRANCH")" != "$seen" ]; then queue=("${deferred[@]}"); deferred=(); waited=0; continue; fi
     log_event lane STUCK "deferred: ${deferred[*]}"; notify "Lane ${lane:-?} is stuck: it waits for stories that are not built: ${deferred[*]}"; lane_finished; exit 5
   fi
   waited=0; queue=("${deferred[@]}"); deferred=(); progress=0

@@ -315,3 +315,10 @@ delivery, and health reports it -> `install-hooks.sh`, `hooks_restore`.
 - Symptom: lines written into `machine.conf` before the first `machine join` are gone; agents use the shared permission file.
 - Cause: the join kept the own lines with `sed '1,/marker/d'`, which drops everything when the marker is line 1.
 - Fix and guard: the lines after the marker are taken with `awk`; a selftest check writes the file first and then joins.
+
+### A lane gives up on a story whose dependencies are still being delivered
+- Symptom: `lane STUCK deferred: ...` although other lanes go on delivering; the lane is marked finished and those stories are
+  never built, while health still says healthy.
+- Cause: the wait limit (`DEFER_WAIT_MIN`) added up across deliveries, so it limited the total wait, not the time without one.
+- Fix and guard: the waited time starts again whenever the integration branch moves; a selftest check makes a lane wait past the
+  limit while another delivers. A STUCK lane is restarted with `factory queue <lane> <story>`.
