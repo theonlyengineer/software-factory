@@ -322,3 +322,9 @@ delivery, and health reports it -> `install-hooks.sh`, `hooks_restore`.
 - Cause: the wait limit (`DEFER_WAIT_MIN`) added up across deliveries, so it limited the total wait, not the time without one.
 - Fix and guard: the waited time starts again whenever the integration branch moves; a selftest check makes a lane wait past the
   limit while another delivers. A STUCK lane is restarted with `factory queue <lane> <story>`.
+
+### Every story fails with "the stack engine is not responding" after a restart
+- Symptom: lanes run and health says healthy, but each story ends `BLOCKED infra` a few minutes after it starts.
+- Cause: the factory was started from an environment that does not reach the engine (rootless Docker needs `DOCKER_HOST`).
+- Fix and guard: `factory start` refuses when `STACK_ENGINE=docker` and `docker info` fails; a selftest check covers it.
+  Keep the start command, with its environment, in one script.

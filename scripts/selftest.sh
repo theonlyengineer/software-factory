@@ -335,6 +335,8 @@ supervise)
   echo "# changed" >> "$F/bin/notify.sh"; check "health sees daemons that run old scripts" sh -c "'$F/bin/health.sh' | grep -q 'WARN supervisor still runs'"
   ./factory restart > /dev/null 2>&1; check "restart replaces the daemon" wait_for 10 sh -c "p=\$(sed -n 1p '$F/state/pids/lane.supervisor' 2>/dev/null); [ -n \"\$p\" ] && [ \"\$p\" != $p1 ]"
   ./factory stop >/dev/null 2>&1; is "stop ends them" "$(ls "$F/state/pids" | grep -c lane)" 0
+  mkdir -p "$T/noengine"; printf '#!/bin/sh\nexit 1\n' > "$T/noengine/docker"; chmod +x "$T/noengine/docker"
+  conf STACK_ENGINE=docker; refuse "no start while the stack engine does not answer" env PATH="$T/noengine:$PATH" ./factory start --no-keepawake; is "... and nothing was started" "$(ls "$F/state/pids" | grep -c lane)" 0; conf STACK_ENGINE=none
   ;;
 
 machines)

@@ -82,6 +82,8 @@ case "$cmd" in
     top=$(git -C "$FACTORY_DIR" rev-parse --show-toplevel 2>/dev/null)
     [ -z "$top" ] || [ "$(cd -P "$top" && pwd)" = "$(cd -P "$REPO" 2>/dev/null && pwd)" ] || { echo "factory: factory.conf belongs to the checkout $REPO, this one is $top. Another machine or clone joins first: factory machine join" >&2; exit 1; }
     [ -z "$MACHINE_NAME" ] || [ -n "$MACHINE_READY" ] || { echo "factory: this machine has not finished joining (factory machine join)" >&2; exit 1; }
+    # lanes started without a reachable engine fail every story; a login, a service and a timer can each see a different one
+    [ "$STACK_ENGINE" != docker ] || docker_ok || { echo "factory: the stack engine does not answer 'docker info' from this environment (DOCKER_HOST=${DOCKER_HOST:-unset}). Start it, or set what reaches it, then start again" >&2; exit 1; }
     keep=1; [ "${1:-}" = "--no-keepawake" ] && keep=0
     [ $keep = 1 ] && ! pid_running lane keepawake && { nohup "$HERE/keepawake.sh" > /dev/null 2>&1 < /dev/null & pid_register_as lane keepawake $!; }
     ds=$(role_daemons); [ -z "${FACTORY_VERIFIER:-}" ] || [ -n "$MACHINE_ROLE" ] || { ds="$ds verifier"; echo "factory: FACTORY_VERIFIER alone is not enough any more: the other machines do not see this verifier and test for themselves. Run once here: factory machine join --role verifier --name <name>"; }
