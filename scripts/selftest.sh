@@ -305,6 +305,7 @@ supervise)
   bash "$F/bin/quiet.sh" pause; is "pause freezes builds, their children and fix runs" "$(st $b)$(st "$(cat "$T/b.child")")$(st $f)" TTT
   bash "$F/bin/quiet.sh" resume; case "$(st $b)$(st $f)" in *T*) bad "resume continues them" ;; *) ok "resume continues them" ;; esac
   sup; is "release first: a build waits while a fix run exists" "$(st $b)" T
+  conf FIX_PAUSES_BUILDS=0; sup; case "$(st $b)" in T) bad "with FIX_PAUSES_BUILDS=0 a build goes on beside a fix run" ;; *) ok "with FIX_PAUSES_BUILDS=0 a build goes on beside a fix run" ;; esac; conf FIX_PAUSES_BUILDS=1; sup
   rm "$F/state/pids/fix.ST-Q-2"; sup; case "$(st $b)" in T) bad "the build goes on afterwards" ;; *) ok "the build goes on afterwards" ;; esac
   kill -9 "$(cat "$T/b.child")" $b $f 2>/dev/null; pkill -P $f 2>/dev/null; wait $b $f 2>/dev/null; rm -f "$F/state/pids/build.ST-Q-1"
   printf '%s\nanother-start\n' $$ > "$F/state/pids/build.ST-Q-3"; bash "$F/bin/quiet.sh" pause; ok "a reused pid is not paused (this test is still running)"; refuse "... and its file is removed" test -e "$F/state/pids/build.ST-Q-3"

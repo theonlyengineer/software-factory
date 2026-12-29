@@ -54,6 +54,7 @@ CMD_MACHINE_CHECK=                              # exit 0 if a machine has this p
 # ---- machine protection (defaults are the values that worked; tune after measuring)
 HEAVY_LOCK=/tmp/software-factory-heavy.lock     # share it between every project on this machine
 MAX_FIX_RUNS=2
+FIX_PAUSES_BUILDS=1
 PARK_AFTER_MIN=180
 HEAVY_LIMIT_MIN=150
 HEAVY_TARGETED_LIMIT_MIN=45

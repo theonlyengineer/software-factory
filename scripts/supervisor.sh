@@ -60,7 +60,7 @@ round() {
       set_run_state fix "$name" "$pid" "$want"
     done
     echo "$builds" | while read -r name pid; do
-      [ -n "$name" ] || continue; want=run; [ -n "$fixes" ] && want=stop
+      [ -n "$name" ] || continue; want=run; [ -n "$fixes" ] && [ "$FIX_PAUSES_BUILDS" != 0 ] && want=stop
       set_run_state build "$name" "$pid" "$want"
     done
   fi

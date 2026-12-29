@@ -79,6 +79,7 @@ QUEUES=                                # the lane queues of this machine; defaul
 # machine protection
 HEAVY_LOCK=/tmp/software-factory-heavy.lock   # machine-wide: one heavy job (gate, E2E) at a time
 MAX_FIX_RUNS=2                         # fix runs allowed at once while other work is held back (release first)
+FIX_PAUSES_BUILDS=1                    # 0: builds go on during fix runs (a machine with room for both); deliveries still pause them
 PARK_AFTER_MIN=180                     # a story in its fix loop this long is parked so it cannot block the queue
 HEAVY_LIMIT_MIN=150                    # kill a heavy job (gate, critical E2E) held this long
 HEAVY_TARGETED_LIMIT_MIN=45            # kill a targeted E2E held this long (it takes minutes; longer means it loops)
