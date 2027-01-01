@@ -220,6 +220,9 @@ line)
   ( cd "$F/bin" && DEFER_WAIT_MIN=1 DEFER_POLL=2 ./drive.sh --lane five ST-D-3 > "$T/5.out" 2>&1 ) & a=$!
   ( cd "$F/bin" && ./drive.sh --lane six ST-D-1 ST-D-2 > "$T/6.out" 2>&1 ) & b=$!; wait $a $b; rm -f "$T/act"
   has "a waiting lane outlasts its wait limit while the others keep delivering" "^ST-D-3 RELEASED " "$LOG"
+  story ST-E-1 none; story ST-E-2 ST-E-1; git add -A; git commit -q -m plan; : > "$T/agent-calls"; drive ST-E-2 ST-E-1
+  is "a dependency the plan names and nobody delivered costs no agent run" "$(count '^ST-E-2 ' "$T/agent-calls")" 1
+  has "... and the story is built once the dependency is" "^ST-E-2 RELEASED " "$LOG"
   is "worktrees were removed" "$(ls "$T/proj-wt" | grep -v verify- | tr '\n' ' ')" ""
   is "no stray pid files or markers" "$(ls -A "$F/state/pids" "$F/state" | grep -E '^(build|fix|lane|deliver)\.|^\.(built|fixing|run)' | tr '\n' ' ')" ""
   is "the main checkout is clean, on the integration branch" "$(git status --porcelain --untracked-files=no; git branch --show-current)" staging
@@ -325,12 +328,14 @@ supervise)
   conf "NOTIFY_CMD='\$FACTORY_BIN/notify.sh'"; ( export NOTIFY_FILE="$T/notes" FACTORY_DIR="$F"; bash -c ". '$F/bin/lib/common.sh'; notify 'selftest message'" ); has "notify reaches the configured command" "selftest message" "$T/notes"
   cd "$F/bin" || exit 1; python3 -I ./run-limited.py --minutes 0.3 -- ./factory start --no-keepawake >/dev/null 2>&1 < /dev/null; is "factory start returns at once" $? 0
   # run-limited ends what a command leaves behind, so start the daemons again without it
-  # stories appended while a lane runs: the driver read its queue at the start, so it must not mark the longer file finished
-  story ST-Q-1; story ST-Q-2; git -C "$P" add -A; git -C "$P" commit -q -m queue-stories
+  # stories appended while a lane runs are taken up by it; ones appended after it finished, by the supervisor's restart
+  story ST-Q-1; story ST-Q-2; story ST-Q-3; git -C "$P" add -A; git -C "$P" commit -q -m queue-stories
   printf 'echo ST-Q-2 >> "%s/queues/q.txt"\nrm -f "%s/act"\n' "$F" "$T" > "$T/act"; chmod +x "$T/act"
   echo ST-Q-1 > "$F/queues/q.txt"; drive --lane q ST-Q-1
-  refuse "a story queued while its lane runs is not marked finished" test "$(cat "$F/state/lane-q.done")" = "$(cksum < "$F/queues/q.txt")"
-  sup; wait_for 30 grep -q "^ST-Q-2 DONE" "$LOG"; has "... and the supervisor starts the lane again to build it" "^ST-Q-2 DONE" "$LOG"
+  has "a story queued while its lane runs is built by that lane" "^ST-Q-2 DONE" "$LOG"
+  is "... which marks the whole file finished" "$(cat "$F/state/lane-q.done")" "$(cksum < "$F/queues/q.txt")"
+  echo ST-Q-3 >> "$F/queues/q.txt"
+  sup; wait_for 30 grep -q "^ST-Q-3 DONE" "$LOG"; has "a story queued after the lane finished: the supervisor starts it again" "^ST-Q-3 DONE" "$LOG"
   ./factory start --no-keepawake > /dev/null 2>&1 < /dev/null; check "the daemons run" wait_for 10 sh -c "[ -s '$F/state/pids/lane.supervisor' ] && [ -s '$F/state/pids/lane.janitor' ]"
   p1=$(sed -n 1p "$F/state/pids/lane.supervisor"); check "a second supervisor refuses to start" sh -c "./supervisor.sh | grep -q 'already running'"
   echo "# changed" >> "$F/bin/notify.sh"; check "health sees daemons that run old scripts" sh -c "'$F/bin/health.sh' | grep -q 'WARN supervisor still runs'"

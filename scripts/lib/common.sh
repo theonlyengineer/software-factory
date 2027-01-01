@@ -300,6 +300,21 @@ story_exists() {
   grep -rqE "^#{1,4} +$1([^A-Za-z0-9-]|$)" "$PLAN_DIR" 2>/dev/null
 }
 
+# The plan's "- Depends on:" line of a story, read before a run is paid for: prints the named stories that are in the plan
+# and not delivered yet. A dependency the plan does not contain, or no plan folder, is left to the agent's judgement.
+unmet_deps() {  # unmet_deps <story>
+  local d
+  [ -n "$PLAN_DIR" ] && [ -d "$PLAN_DIR" ] || return 0
+  find "$PLAN_DIR" -name '*.md' -exec awk -v id="$1" '
+    /^#+[ \t]/ { on = ($2 == id || index($2, id ":") == 1) }
+    on && tolower($0) ~ /^[ \t]*- depends on:/ { sub(/^[^:]*:/, ""); gsub(/\([^)]*\)/, ""); n = split($0, a, ",")
+      for (i = 1; i <= n; i++) { split(a[i], w, " "); if (w[1] != "") print w[1] } }' {} + 2>/dev/null |
+  sed 's/[^A-Za-z0-9-]*$//' | grep -E '^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$' | sort -u | while read -r d; do
+    story_done "$d" && continue
+    grep -rqE "^#{1,4} +$d([^A-Za-z0-9-]|$)" "$PLAN_DIR" 2>/dev/null && printf '%s ' "$d"
+  done
+}
+
 # ---------------------------------------------------------------- holds
 # A hold stops one kind of work on purpose: starts (new agent runs), deliveries, releases. Each one says why, and carries an
 # end time or the name of who lifts it: a hold without them outlives its reason and stalls the factory in silence.

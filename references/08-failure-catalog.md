@@ -328,3 +328,11 @@ delivery, and health reports it -> `install-hooks.sh`, `hooks_restore`.
 - Cause: the factory was started from an environment that does not reach the engine (rootless Docker needs `DOCKER_HOST`).
 - Fix and guard: `factory start` refuses when `STACK_ENGINE=docker` and `docker info` fails; a selftest check covers it.
   Keep the start command, with its environment, in one script.
+
+## A running lane ignores stories added to its queue; agent runs are paid for just to report missing dependencies
+- Symptom: stories appended to a lane's queue file wait until the lane is restarted by hand; runs end in `BLOCKED deps`, or a
+  story starts before its dependency because an agent took a commit that mentions the dependency for its delivery.
+- Cause: the driver kept the list it started with, and only the agent judged dependencies.
+- Fix / guard: the driver reads its queue file again, and defers a story whose plan dependencies have no delivery line in the
+  log without starting a run.
+

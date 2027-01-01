@@ -7,7 +7,9 @@
 # Failure handling (the part that makes it unattended):
 #   LIMIT AUTH CONFIG  the agent is not available: ALL lanes wait, one probes until it works again; no attempt is counted
 #   INFRA              network, killed run: retried after a pause without counting; three in a row become an agent pause
-#   BLOCKED deps ...   the story needs a story that is not built yet: moved to the back, stop when a pass makes no progress
+#   BLOCKED deps ...   the story needs a story that is not built yet: moved to the back, stop when a pass makes no progress;
+#                      a dependency the plan names and the log does not show as delivered costs no agent run
+#   A lane also takes up stories appended to its queue file while it runs.
 #   other BLOCKED      retried once from the same worktree, with the reason in the prompt, then FAILED and the queue goes on
 #   DONE               believed only when git agrees: on its branch, everything committed, at least one new commit
 #   delivery failed    conflict, gate or critical test: up to 3 short fix runs in the story's own worktree
@@ -24,9 +26,21 @@ story=""
 leave() { [ -n "$lane" ] && { pid_unregister lane "$lane"; rm -f "$STATE_DIR/lane-$lane.waiting"; }; [ -n "$story" ] && [ "$(sed -n 1p "$STATE_DIR/.run.$story" 2>/dev/null)" = "$$" ] && rm -f "$STATE_DIR/.run.$story"; return 0; }
 trap leave EXIT
 [ -n "$lane" ] && { pid_register lane "$lane"; rm -f "$STATE_DIR/lane-$lane.done"; }
-# the queue as it was when this driver started: stories appended while it runs are not in "$@", and marking the newer
-# file as finished would drop them
+# queued = the queue file as last read: only that content is marked finished, so nothing appended later is dropped
 queued=""; [ -n "$lane" ] && [ -f "$QUEUES/$lane.txt" ] && queued=$(cksum < "$QUEUES/$lane.txt")
+known=" ${queue[*]} "; added=()
+queue_grew() {  # appends to "added" the ids that appeared in the lane's queue file since it was last read
+  local f id
+  [ -n "$lane" ] && f="$QUEUES/$lane.txt" && [ -f "$f" ] || return 1
+  [ "$(cksum < "$f")" != "$queued" ] || { [ ${#added[@]} -gt 0 ]; return; }
+  queued=$(cksum < "$f")
+  for id in $(grep -v '^[[:space:]]*#' "$f" | awk '{print $1}'); do
+    case "$known" in *" $id "*) ;; *) known="$known$id "; added+=("$id") ;; esac
+  done
+  [ ${#added[@]} -gt 0 ]
+}
+blocked=""   # deferred on the plan's word: these can be asked again for free
+freed() { local s; for s in $blocked; do [ -n "$(unmet_deps "$s")" ] || return 0; done; return 1; }
 deferred=(); progress=0; waited=0
 DEFER_WAIT_MIN=${DEFER_WAIT_MIN:-240}; DEFER_POLL=${DEFER_POLL:-60}; RETRY_SLEEP=${RETRY_SLEEP:-300}; FIX_SLEEP=${FIX_SLEEP:-120}
 others_active() {  # another lane that is not itself waiting for missing stories, a build run or a delivery is alive
@@ -157,12 +171,17 @@ deliver_with_fixes() {  # deliver_with_fixes <story>: 0 delivered; otherwise not
 }
 
 while :; do
-  seen=$(git -C "$REPO" rev-parse "$INTEGRATION_BRANCH")
+  seen=$(git -C "$REPO" rev-parse "$INTEGRATION_BRANCH"); blocked=""
   for story in "${queue[@]}"; do
     story_done "$story" && continue
     if ! story_exists "$story"; then log_event "$story" FAILED "unknown story: it is not in the plan (check the id); no agent run was started"; continue; fi
     if pid_file_alive "$STATE_DIR/.run.$story" && [ "$(sed -n 1p "$STATE_DIR/.run.$story")" != "$$" ]; then say "$story is already driven by pid $(sed -n 1p "$STATE_DIR/.run.$story"): skipped"; continue; fi
     printf '%s\n%s\n' "$$" "$(pid_start "$$")" > "$STATE_DIR/.run.$story"     # one driver per story: a second one would edit the same worktree
+    unmet=""; [ -f "$STATE_DIR/.built.$story" ] || story_parked "$story" || unmet=$(unmet_deps "$story")
+    if [ -n "$unmet" ]; then
+      log_event "$story" DEFERRED "BLOCKED deps ${unmet% } (from the plan; no agent run)"
+      deferred+=("$story"); blocked="$blocked $story"; rm -f "$STATE_DIR/.run.$story"; continue
+    fi
     attempt=1
     while :; do
       story_parked "$story" && { say "$story is parked: not worked on"; break; }
@@ -186,15 +205,17 @@ while :; do
     done
     rm -f "$STATE_DIR/.run.$story"
   done
+  if queue_grew; then queue=(${deferred[@]+"${deferred[@]}"} "${added[@]}"); deferred=(); added=(); progress=0; waited=0; continue; fi
   if [ ${#deferred[@]} -eq 0 ]; then log_event lane QUEUE-EMPTY "${lane:-}"; lane_finished; exit 0; fi
   if [ $progress -eq 0 ]; then
     # nothing could be built this pass. If other lanes or a delivery are still working, the missing stories may arrive:
     # wait for them (bounded) instead of giving up; otherwise the plan has a gap and a human must look.
-    # Asking again costs an agent run, so ask only when the integration branch has moved.
+    # Asking an agent again costs a run, so it is asked only when the integration branch has moved.
+    moved() { [ "$(git -C "$REPO" rev-parse "$INTEGRATION_BRANCH")" != "$seen" ] || queue_grew || freed; }
     [ -n "$lane" ] && : > "$STATE_DIR/lane-$lane.waiting"
-    while [ "$(git -C "$REPO" rev-parse "$INTEGRATION_BRANCH")" = "$seen" ] && [ $waited -lt $((DEFER_WAIT_MIN * 60)) ] && others_active; do sleep "$DEFER_POLL"; waited=$((waited + DEFER_POLL)); done
+    while ! moved && [ $waited -lt $((DEFER_WAIT_MIN * 60)) ] && others_active; do sleep "$DEFER_POLL"; waited=$((waited + DEFER_POLL)); done
     [ -n "$lane" ] && rm -f "$STATE_DIR/lane-$lane.waiting"
-    if [ "$(git -C "$REPO" rev-parse "$INTEGRATION_BRANCH")" != "$seen" ]; then queue=("${deferred[@]}"); deferred=(); waited=0; continue; fi
+    if moved; then queue=("${deferred[@]}" ${added[@]+"${added[@]}"}); deferred=(); added=(); waited=0; continue; fi
     log_event lane STUCK "deferred: ${deferred[*]}"; notify "Lane ${lane:-?} is stuck: it waits for stories that are not built: ${deferred[*]}"; lane_finished; exit 5
   fi
   waited=0; queue=("${deferred[@]}"); deferred=(); progress=0
